@@ -12,8 +12,10 @@
 - Cancel a run and kill the child process promptly.
 - Fake adapter proves pipeline contracts without consuming model quota; fake runs never count as real builds.
 
-## M2 — preview
+## M2 — preview (implemented)
 - Local dev-server manager, allocated port range, health polling, log stream and process-tree cleanup.
+- Project UI includes embedded preview, open-in-browser and stop controls.
+- Smoke test passed: npm install, Vite launch, HTTP 200 and clean stop.
 
 ## M3 — independent verifier
 - Install, typecheck, build, boot, HTTP, browser smoke and frozen acceptance checks.

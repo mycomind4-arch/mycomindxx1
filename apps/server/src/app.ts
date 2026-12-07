@@ -90,3 +90,47 @@ app.post('/api/projects', async (c) => {
     return c.json({ error: error instanceof Error ? error.message : 'Project creation failed.' }, 500);
   }
 });
+
+import { getPreview, listPreviews, startPreview, stopPreview } from './preview-manager';
+
+app.get('/api/previews', (c) => c.json({ previews: listPreviews() }));
+app.get('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ preview: getPreview(project.id) });
+});
+app.post('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const preview = await startPreview({ id: project.id, path: project.path }, projectsRoot);
+    return c.json({ preview }, 202);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Preview could not start.' }, 400);
+  }
+});
+app.delete('/api/projects/:id/preview', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return c.json({ preview: stopPreview(project.id) });
+});
+app.get('/api/projects/:id/preview/events', async (c) => {
+  const id = c.req.param('id');
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  return streamSSE(c, async (stream) => {
+    let aborted = false;
+    let lastSignature = '';
+    stream.onAbort(() => { aborted = true; });
+    while (!aborted) {
+      const preview = getPreview(id);
+      const signature = JSON.stringify({ status: preview.status, port: preview.port, url: preview.url, error: preview.error, logs: preview.logs });
+      if (signature !== lastSignature) {
+        await stream.writeSSE({ event: 'preview.update', data: JSON.stringify(preview) });
+        lastSignature = signature;
+      }
+      if (['failed', 'stopped'].includes(preview.status)) break;
+      await stream.sleep(300);
+    }
+  });
+});

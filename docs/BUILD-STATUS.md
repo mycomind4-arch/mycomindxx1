@@ -23,9 +23,18 @@
 
 The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion is also marked `unverified` until M3's independent verifier exists.
 
-## Remaining milestones
+## M2 — local preview manager: implemented and smoke-tested
 
-- M2: local preview manager, port allocation, health polling, logs and process cleanup.
+- Added project-scoped start, status, stop and preview-event endpoints.
+- Allocates loopback-only ports from 5180–5280; refuses project paths outside the workspace and projects without a dev script.
+- Installs a project's declared npm dependencies when its node_modules directory is absent; uses --no-audit --no-fund and no paid services.
+- Launches the dev server bound to 127.0.0.1 with a strict allocated port.
+- Polls the local HTTP endpoint and reports ready only after an HTTP success response.
+- Streams status and bounded logs to the project UI; embeds the running preview and offers open/stop controls.
+- Stop aborts an in-progress dependency install or terminates the preview process group; API shutdown also stops tracked previews.
+- End-to-end smoke test passed: create project, install dependencies, launch Vite on port 5180, receive HTTP 200, stop server, remove test project.
+- Preview is a development server, not a production deployment.
+
 - M3: independent install/typecheck/build/boot/HTTP/browser verifier and frozen acceptance checks.
 - M4: bounded repair loop (maximum three attempts; stop on repeated failure signature).
 - M5: per-run Git checkpoints, diff and rollback.
