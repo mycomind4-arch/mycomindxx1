@@ -38,6 +38,8 @@ export function App() {
       source.addEventListener('command', (event) => { const value = JSON.parse((event as MessageEvent).data); appendActivity('Command ' + value.status + ': ' + value.command); if (value.output) appendActivity(value.output); });
       source.addEventListener('file_change', (event) => { const value = JSON.parse((event as MessageEvent).data); for (const change of value.changes || []) appendActivity('File ' + change.kind + ': ' + change.path); });
       source.addEventListener('agent.error', (event) => { const value = JSON.parse((event as MessageEvent).data); appendActivity('Error: ' + value.message); });
+      source.addEventListener('repair.attempt', (event) => { const value = JSON.parse((event as MessageEvent).data); appendActivity('Repair attempt ' + value.attempt + ' of ' + value.maxAttempts + ': ' + (value.failedChecks || []).join(', ')); });
+      source.addEventListener('verification.result', (event) => { const value = JSON.parse((event as MessageEvent).data); appendActivity('Independent verification: ' + value.status + '.'); for (const check of value.checks || []) if (check.status === 'failed') appendActivity('Failed check — ' + check.name + ': ' + check.summary); });
       source.addEventListener('run.finished', (event) => { const value = JSON.parse((event as MessageEvent).data); setRunStatus(value.status); setNotice(value.note || 'Run ' + value.status + '.'); setActiveRunId(null); source.close(); });
       source.onerror = () => { if (source.readyState === EventSource.CLOSED) { setActiveRunId(null); setNotice('Run event stream closed. Check the run status before retrying.'); } };
     } catch { setNotice('Could not connect to the local run service.'); setRunStatus('failed'); setActiveRunId(null); }

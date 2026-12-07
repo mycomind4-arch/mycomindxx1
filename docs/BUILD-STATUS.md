@@ -21,7 +21,7 @@
 - Cancellation smoke test passed: cancel request accepted, terminal `cancelled` state and persisted cancellation event.
 - Fake adapter unit tests cover deterministic event delivery and abort handling.
 
-The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion remains `unverified` until M3's independent verifier is run and passes.
+The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion remains unverified until the M3 verifier passes; M4 now invokes that verifier automatically after a real Codex run.
 
 ## M2 — local preview manager: implemented and smoke-tested
 
@@ -47,8 +47,17 @@ The real Codex adapter is wired to the official SDK but has not completed a live
 - Temporary smoke projects and their database records were removed after testing.
 - Root `npm audit`: 0 vulnerabilities.
 
+## M4 — bounded self-repair: implemented; live Codex repair remains untested
 
-- M4: bounded repair loop (maximum three attempts; stop on repeated failure signature).
+- A real Codex run now automatically invokes the independent M3 verifier after the agent finishes.
+- If verification fails, MycoMind sends the failed check names, summaries and bounded output tails to the same resumable Codex thread.
+- Repair prompts explicitly prohibit weakening or bypassing tests/verifier checks and ask for the underlying defect to be fixed.
+- Maximum of three repair attempts; stop immediately when the same normalized failure signature repeats.
+- Every verification result and repair attempt is persisted in the run event stream; the existing UI shows verification outcomes and repair activity.
+- A run becomes `verified` only after the independent verifier passes. Exhausted/repeated failures become `failed`; fake adapter runs remain `unverified` and never invoke repairs.
+- Deterministic tests cover evidence inclusion, successful repair, repeated-failure stop and the three-attempt cap.
+- Live Codex repair has not been exercised because the local Codex usage limit was previously reported; the orchestration is verified with deterministic tests only.
+
 - M5: per-run Git checkpoints, diff and rollback.
 - M6: deterministic milestone suite and decision on additional runtimes/integrations.
 

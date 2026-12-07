@@ -58,7 +58,7 @@ app.get('/api/runs/:id/events', (c) => {
         lastSeq = event.seq;
       }
       const run = getRun(id);
-      if (!run || ['unverified', 'failed', 'cancelled'].includes(run.status)) break;
+      if (!run || ['unverified', 'verified', 'failed', 'cancelled'].includes(run.status)) break;
       await stream.sleep(250);
     }
   });

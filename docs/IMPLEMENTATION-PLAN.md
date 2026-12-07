@@ -24,9 +24,12 @@
 - Preview process is stopped after verification.
 - Browser uses the locally installed Chrome channel; no separate browser download is required.
 
-## M4 — bounded fix loop
-- Feed structured verifier failures to the same agent thread.
-- Maximum three attempts; stop when the failure signature repeats.
+## M4 — bounded fix loop (implemented; live Codex repair pending)
+- After a real Codex build, run the independent verifier automatically.
+- Feed failed check names, summaries and bounded output tails to the same agent thread.
+- Maximum three repair attempts; stop when the normalized failure signature repeats.
+- Persist repair/verification events; only a passing independent verifier yields `verified`.
+- Fake adapter stays pipeline-only and never invokes repair.
 
 ## M5 — checkpoints and rollback
 - Git checkpoint before each run, run commit/tag after, diff view and rollback.

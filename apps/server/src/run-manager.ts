@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { sqlite } from './db';
 import { runCodexAdapter } from './agents/codex';
 import { runFakeAdapter, type AdapterEvent } from './agents/fake';
+import { verifyProject } from './verification-manager';
+import { runBoundedRepairLoop } from './repair-loop';
 
 export type RunMode = 'codex' | 'fake';
 export type RunRow = {
@@ -14,7 +17,7 @@ type StoredEvent = { run_id: string; seq: number; ts: string; kind: string; payl
 const bus = new EventEmitter();
 bus.setMaxListeners(0);
 const active = new Map<string, AbortController>();
-const terminal = new Set(['unverified', 'failed', 'cancelled']);
+const terminal = new Set(['unverified', 'verified', 'failed', 'cancelled']);
 
 export function getRun(id: string): RunRow | undefined {
   return sqlite.prepare('SELECT * FROM runs WHERE id = ?').get(id) as RunRow | undefined;
@@ -49,18 +52,76 @@ export function startRun(project: ProjectRow, prompt: string, mode: RunMode): st
   return id;
 }
 async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController): Promise<void> {
+  let threadId = project.agent_thread_id;
+  const saveThreadId = (nextId: string) => {
+    threadId = nextId;
+    sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(nextId, new Date().toISOString(), project.id);
+  };
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
-      : runCodexAdapter(prompt, project.path, project.agent_thread_id, controller.signal, (threadId) => {
-          sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(threadId, new Date().toISOString(), project.id);
-        });
+      : runCodexAdapter(prompt, project.path, threadId, controller.signal, saveThreadId);
     for await (const event of stream) storeAdapterEvent(id, event);
     if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
-    setStatus(id, 'unverified');
-    record(id, 'run.finished', { status: 'unverified', note: mode === 'fake' ? 'Fake adapter test only; no build was performed.' : 'Agent finished; independent verification has not been implemented yet.' });
+
+    if (mode === 'fake') {
+      setStatus(id, 'unverified');
+      record(id, 'run.finished', { status: 'unverified', note: 'Fake adapter test only; no build or repair was performed.' });
+      return;
+    }
+
+    setStatus(id, 'verifying');
+    record(id, 'run.verification.started', { note: 'Independent verifier is checking the project.' });
+    const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
+    const result = await runBoundedRepairLoop({
+      maxAttempts: 3,
+      verify: async () => {
+        if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+        const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot);
+        record(id, 'verification.result', {
+          verificationId: verification.id,
+          status: verification.status,
+          checks: verification.checks.map(check => ({
+            name: check.name, status: check.status, summary: check.summary,
+            output: check.output?.slice(-3500)
+          }))
+        });
+        return verification;
+      },
+      repair: async (failure, attempt, repairPrompt) => {
+        if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+        setStatus(id, 'repairing');
+        record(id, 'repair.attempt', {
+          attempt, maxAttempts: 3,
+          failedChecks: failure.checks.filter(check => check.status === 'failed').map(check => check.name)
+        });
+        const repairStream = runCodexAdapter(repairPrompt, project.path, threadId, controller.signal, saveThreadId);
+        for await (const event of repairStream) storeAdapterEvent(id, event);
+        if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+        setStatus(id, 'verifying');
+        record(id, 'run.verification.started', { note: 'Rechecking after repair attempt ' + attempt + '.' });
+      }
+    });
+    if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+
+    if (result.stopReason === 'verified') {
+      setStatus(id, 'verified');
+      record(id, 'run.finished', {
+        status: 'verified',
+        attempts: result.attempts,
+        note: result.attempts === 0
+          ? 'Independent verification passed. No repair was needed.'
+          : 'Independent verification passed after ' + result.attempts + ' repair attempt(s).'
+      });
+    } else {
+      const note = result.stopReason === 'repeated_failure'
+        ? 'Stopped repairing because the same verification failure repeated.'
+        : 'Stopped after the maximum of three repair attempts; independent verification still fails.';
+      setStatus(id, 'failed', note);
+      record(id, 'run.finished', { status: 'failed', attempts: result.attempts, stopReason: result.stopReason, note });
+    }
   } catch (error) {
     if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
       setStatus(id, 'cancelled');
@@ -75,6 +136,7 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
     active.delete(id);
   }
 }
+
 export function cancelRun(id: string): boolean {
   const controller = active.get(id);
   if (!controller) return false;
