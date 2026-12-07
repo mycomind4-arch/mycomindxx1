@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@openai/codex-sdk": "^0.174.0",
     "better-sqlite3": "^12.2.0",
     "drizzle-orm": "^0.45.4",

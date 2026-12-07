@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS events (run_id TEXT NOT NULL, seq INTEGER NOT NULL, t
 CREATE TABLE IF NOT EXISTS gate_results (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, attempt INTEGER NOT NULL, gate TEXT NOT NULL, status TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, summary TEXT NOT NULL, output_path TEXT, screenshot_path TEXT, trace_path TEXT);
 CREATE TABLE IF NOT EXISTS checks (run_id TEXT PRIMARY KEY, checks_json TEXT NOT NULL, spec_path TEXT NOT NULL, spec_hash TEXT NOT NULL, approved_at TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS plugins (id TEXT PRIMARY KEY, name TEXT NOT NULL, command TEXT NOT NULL, args_json TEXT NOT NULL DEFAULT '[]', env_keys_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL);
 `);
 try { sqlite.exec("ALTER TABLE runs ADD COLUMN mode TEXT NOT NULL DEFAULT 'codex'"); } catch { /* already present */ }
 export const db = drizzle(sqlite, { schema });

@@ -9,6 +9,7 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
+import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, callPluginTool, removePlugin } from './plugin-manager';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -45,6 +46,13 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
 }
 export const app = new Hono();
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
+
+app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
+app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.req.json()); return c.json({ plugin }, 201); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save plugin.' }, 400); } });
+app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
+app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
+app.post('/api/plugins/:id/tools/:tool/call', async (c) => { try { const body = await c.req.json<{ arguments?: Record<string, unknown> }>().catch(() => ({ arguments: {} })); return c.json({ result: await callPluginTool(c.req.param('id'), c.req.param('tool'), body.arguments || {}) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); } });
+app.delete('/api/plugins/:id', async (c) => { await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
 
 app.post('/api/projects/:id/runs', async (c) => {

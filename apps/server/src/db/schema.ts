@@ -24,3 +24,5 @@ export const checks = sqliteTable('checks', {
   specHash: text('spec_hash').notNull(), approvedAt: text('approved_at')
 });
 export const settings = sqliteTable('settings', { key: text('key').primaryKey(), valueJson: text('value_json').notNull() });
+
+export const plugins = sqliteTable('plugins', { id: text('id').primaryKey(), name: text('name').notNull(), command: text('command').notNull(), argsJson: text('args_json').notNull().default('[]'), envKeysJson: text('env_keys_json').notNull().default('[]'), enabled: integer('enabled').notNull().default(1), createdAt: text('created_at').notNull() });

@@ -1,7 +1,7 @@
 import { Codex, type ThreadEvent } from '@openai/codex-sdk';
 import type { AdapterEvent } from './fake';
 
-const codex = new Codex();
+import { codexMcpServers } from '../plugin-manager';
 
 export async function* runCodexAdapter(
   prompt: string,
@@ -10,6 +10,8 @@ export async function* runCodexAdapter(
   signal: AbortSignal,
   onThreadId: (threadId: string) => void
 ): AsyncGenerator<AdapterEvent> {
+  const mcpServers = codexMcpServers();
+  const codex = new Codex({ config: Object.keys(mcpServers).length ? { mcp_servers: mcpServers as never } : undefined });
   const options = {
     workingDirectory,
     sandboxMode: 'workspace-write' as const,
@@ -18,7 +20,11 @@ export async function* runCodexAdapter(
     threadSource: 'mycomind-xx1'
   };
   const thread = existingThreadId ? codex.resumeThread(existingThreadId, options) : codex.startThread(options);
-  const { events } = await thread.runStreamed(prompt, { signal });
+  const pluginIds = Object.keys(mcpServers);
+  const agentPrompt = pluginIds.length
+    ? `MycoMind connected integrations are available through MCP tools: ${pluginIds.join(', ')}. When the user asks to open, inspect, search, or use one, use its tools directly rather than merely describing how. Prefer read-only discovery first. Before destructive or externally visible actions (delete, send, publish, modify, purchase), explain the action and obtain confirmation. Never expose credentials.\n\nUser request: ${prompt}`
+    : prompt;
+  const { events } = await thread.runStreamed(agentPrompt, { signal });
   for await (const event of events) {
     if (event.type === 'thread.started') onThreadId(event.thread_id);
     const mapped = mapCodexEvent(event);
