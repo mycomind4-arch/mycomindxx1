@@ -1,8 +1,8 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { desc, eq } from 'drizzle-orm';
-import { cp, mkdir, access } from 'node:fs/promises';
-import { resolve, sep } from 'node:path';
+import { cp, mkdir, access, readdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
+import { resolve, sep, basename, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { simpleGit } from 'simple-git';
 import { rollbackRun } from './checkpoint-manager';
@@ -14,6 +14,35 @@ export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolv
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
 export function slugify(name: string): string { return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64); }
 const exists = async (path: string) => access(path).then(() => true).catch(() => false);
+const ignoredImportParts = new Set(['node_modules', '.next', '.nuxt', '.output', '.turbo', '.cache', 'dist', 'build', 'coverage', '.venv', 'venv', '__pycache__', '.pytest_cache', 'target', '.gradle', 'Pods', '.DS_Store']);
+const hiddenFileParts = new Set(['.git', 'node_modules', '.next', '.nuxt', '.output', '.turbo', '.cache', 'dist', 'build', 'coverage']);
+const safeProjectFile = (root: string, relative: string) => {
+  const normalized = relative.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!normalized || normalized.split('/').some(part => !part || part === '.' || part === '..' || hiddenFileParts.has(part) || /^\.env($|\.)/i.test(part) || /^(credentials|secret)/i.test(part))) throw new Error('That file path is not editable.');
+  const target = resolve(root, normalized);
+  if (!target.startsWith(resolve(root) + sep)) throw new Error('File path is outside this project.');
+  return { normalized, target };
+};
+async function listProjectFiles(root: string, directory = '', depth = 0, output: { path: string; type: 'file' | 'directory'; size?: number }[] = []) {
+  if (depth > 6 || output.length >= 1800) return output;
+  const absolute = resolve(root, directory);
+  const entries = await readdir(absolute, { withFileTypes: true });
+  for (const entry of entries.sort((a,b) => a.isDirectory() === b.isDirectory() ? a.name.localeCompare(b.name) : a.isDirectory() ? -1 : 1)) {
+    if (/^\.env($|\.)/i.test(entry.name) || /^(credentials|secret)/i.test(entry.name)) continue;
+    if (hiddenFileParts.has(entry.name) || ignoredImportParts.has(entry.name) || entry.isSymbolicLink()) continue;
+    const relative = directory ? directory + '/' + entry.name : entry.name;
+    const full = resolve(root, relative);
+    if (entry.isDirectory()) {
+      output.push({ path: relative, type: 'directory' });
+      await listProjectFiles(root, relative, depth + 1, output);
+    } else if (entry.isFile()) {
+      const info = await lstat(full);
+      output.push({ path: relative, type: 'file', size: info.size });
+    }
+    if (output.length >= 1800) break;
+  }
+  return output;
+}
 export const app = new Hono();
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
@@ -91,6 +120,113 @@ app.post('/api/projects', async (c) => {
     await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
     return c.json({ error: error instanceof Error ? error.message : 'Project creation failed.' }, 500);
   }
+});
+
+app.post('/api/projects/import', async (c) => {
+  const body: { path?: string; name?: string } = await c.req.json<{ path?: string; name?: string }>().catch(() => ({}));
+  const sourceInput = String(body.path || '').trim();
+  if (!sourceInput) return c.json({ error: 'Enter the full folder path of the project on this Mac.' }, 400);
+  let source: string;
+  try { source = await realpath(resolve(sourceInput.replace(/^~(?=\/|$)/, process.env.HOME || ''))); }
+  catch { return c.json({ error: 'That folder could not be found or accessed.' }, 400); }
+  const sourceInfo = await lstat(source);
+  if (!sourceInfo.isDirectory()) return c.json({ error: 'Choose a project folder, not an individual file.' }, 400);
+  if (source === projectsRoot || source.startsWith(projectsRoot + sep)) return c.json({ error: 'This folder is already inside the MycoMind workspace. Select it from Projects instead.' }, 409);
+  const name = String(body.name || basename(source)).trim().slice(0, 80) || basename(source);
+  const slug = slugify(name);
+  if (!slug) return c.json({ error: 'The project name must contain letters or numbers.' }, 400);
+  await mkdir(projectsRoot, { recursive: true });
+  const target = resolve(projectsRoot, slug);
+  if (!target.startsWith(projectsRoot + sep) || await exists(target)) return c.json({ error: 'A project with that name already exists in MycoMind.' }, 409);
+  try {
+    await cp(source, target, { recursive: true, dereference: false, filter: (entry) => {
+      const relative = entry.slice(source.length).split(sep).filter(Boolean);
+      return !relative.some(part => ignoredImportParts.has(part) || part === '.DS_Store');
+    }});
+    const git = simpleGit(target);
+    if (!await git.checkIsRepo()) {
+      await git.init();
+      await git.addConfig('user.name', 'MycoMind');
+      await git.addConfig('user.email', 'mycomind@localhost');
+      await git.add('.');
+      await git.commit('mycomind: imported project snapshot');
+    } else {
+      if (!(await git.getConfig('user.name')).value) await git.addConfig('user.name', 'MycoMind');
+      if (!(await git.getConfig('user.email')).value) await git.addConfig('user.email', 'mycomind@localhost');
+    }
+    const now = new Date().toISOString();
+    const project = { id: randomUUID(), slug, name, path: target, template: 'imported', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    await db.insert(schema.projects).values(project);
+    return c.json({ project, imported: true, gitHistoryPreserved: await git.checkIsRepo() }, 201);
+  } catch (error) {
+    await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
+    return c.json({ error: error instanceof Error ? error.message : 'Project import failed.' }, 500);
+  }
+});
+
+app.get('/api/projects/:id/files', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try { return c.json({ files: await listProjectFiles(project.path) }); }
+  catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list project files.' }, 400); }
+});
+app.get('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const { target } = safeProjectFile(project.path, c.req.query('path') || '');
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 1024 * 1024) return c.json({ error: 'Choose a text file smaller than 1 MB.' }, 400);
+    const actual = await realpath(target);
+    if (!actual.startsWith(await realpath(project.path) + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    const content = await readFile(target, 'utf8');
+    if (content.includes('\0')) return c.json({ error: 'Binary files cannot be opened in the text editor.' }, 415);
+    return c.json({ path: c.req.query('path'), content });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not open this file.' }, 400); }
+});
+app.post('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const body: { path?: string } = await c.req.json<{ path?: string }>().catch(() => ({}));
+  try {
+    const { target } = safeProjectFile(project.path, String(body.path || ''));
+    const parent = await realpath(resolve(target, '..'));
+    const projectRoot = await realpath(project.path);
+    if (parent !== projectRoot && !parent.startsWith(projectRoot + sep)) return c.json({ error: 'New file must be inside this project.' }, 400);
+    if (await exists(target)) return c.json({ error: 'A file already exists at that path.' }, 409);
+    await writeFile(target, '', { flag: 'wx' });
+    return c.json({ ok: true, created: body.path }, 201);
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not create file.' }, 400); }
+});
+app.delete('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const { target } = safeProjectFile(project.path, c.req.query('path') || '');
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink()) return c.json({ error: 'Only regular files can be deleted.' }, 400);
+    const actual = await realpath(target);
+    if (!actual.startsWith(await realpath(project.path) + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    await import('node:fs/promises').then(({ rm }) => rm(target));
+    return c.json({ ok: true, deleted: c.req.query('path') });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not delete file.' }, 400); }
+});
+
+app.put('/api/projects/:id/file', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const body: { path?: string; content?: string } = await c.req.json<{ path?: string; content?: string }>().catch(() => ({}));
+  if (typeof body.content !== 'string' || body.content.length > 1024 * 1024) return c.json({ error: 'File content must be text smaller than 1 MB.' }, 400);
+  try {
+    const { target } = safeProjectFile(project.path, String(body.path || ''));
+    const info = await lstat(target);
+    if (!info.isFile() || info.isSymbolicLink()) return c.json({ error: 'Only existing regular files can be edited.' }, 400);
+    const actualParent = await realpath(resolve(target, '..'));
+    const projectRoot = await realpath(project.path);
+    if (actualParent !== projectRoot && !actualParent.startsWith(projectRoot + sep)) return c.json({ error: 'File path resolves outside this project.' }, 400);
+    await writeFile(target, body.content, 'utf8');
+    return c.json({ ok: true, saved: body.path });
+  } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save this file.' }, 400); }
 });
 
 import { getPreview, listPreviews, startPreview, stopPreview } from './preview-manager';

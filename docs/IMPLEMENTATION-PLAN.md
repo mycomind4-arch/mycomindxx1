@@ -37,7 +37,13 @@
 - Rollback is guarded: refuse when HEAD moved or the working tree is dirty.
 - Isolated repository tests cover successful rollback, secret exclusions and protection of later user edits.
 
-## M6 — milestone suite
+## M6 — import and edit existing projects (implemented)
+- Import a local folder into the workspace while preserving its Git history and source structure.
+- Browse, read, edit, save, create and delete text files in the project.
+- Preview npm dev/start projects and static HTML projects inside the embedded local preview.
+- Protect secrets, Git internals, generated dependencies/build output and paths outside the project.
+
+## M7 — milestone suite
 Five deterministic prompts: to-do list, Pomodoro timer, Markdown notes, expense tracker, unit converter. Require at least 4/5 verified on three consecutive runs and zero false positives.
 
 ## Deferred until M6

@@ -94,30 +94,39 @@ export async function startPreview(project: Project, projectsRoot: string): Prom
   if (!isInside(projectsRoot, projectPath)) throw new Error('Project path is outside the local workspace.');
   const packagePath = resolve(projectPath, 'package.json');
   if (!isInside(projectPath, packagePath)) throw new Error('Invalid project package path.');
-  const manifest = JSON.parse(await readFile(packagePath, 'utf8')) as { scripts?: { dev?: string } };
-  if (!manifest.scripts?.dev) throw new Error('This project has no package.json dev script to preview.');
+  let manifest: { scripts?: { dev?: string; start?: string } } = {};
+  try { manifest = JSON.parse(await readFile(packagePath, 'utf8')); } catch { /* static HTML projects may not have a package manifest */ }
+  const script: 'dev' | 'start' | null = manifest.scripts?.dev ? 'dev' : manifest.scripts?.start ? 'start' : null;
+  const staticEntry = await access(resolve(projectPath, 'index.html')).then(() => true).catch(() => false);
+  if (!script && !staticEntry) throw new Error('This project needs a package.json dev/start script or an index.html entry point for the built-in preview. Its files are still editable.');
   const port = await allocatePort();
   const preview: LivePreview = { projectId: project.id, status: 'installing', port, url: null, logs: [], error: null, startedAt: new Date().toISOString(), child: null, generation: (existing?.generation || 0) + 1, controller: new AbortController() };
   previews.set(project.id, preview);
   sqlite.prepare('UPDATE projects SET preview_port = ?, updated_at = ? WHERE id = ?').run(port, new Date().toISOString(), project.id);
   push(preview, 'Preparing local preview on port ' + port + '.');
-  void launch(preview, projectPath, port);
+  void launch(preview, projectPath, port, script);
   return snapshot(preview);
 }
-async function launch(preview: LivePreview, projectPath: string, port: number) {
+async function launch(preview: LivePreview, projectPath: string, port: number, script: 'dev' | 'start' | null) {
+  const packagePath = resolve(projectPath, 'package.json');
   const generation = preview.generation;
   try {
     const modules = resolve(projectPath, 'node_modules');
-    try { await access(modules); push(preview, 'Using existing project dependencies.'); }
-    catch {
-      push(preview, 'Installing project dependencies with npm install (no paid services).');
-      await runCommand('npm', ['install', '--no-audit', '--no-fund'], projectPath, line => push(preview, line), 120000, preview.controller.signal);
+    if (script) {
+      try { await access(modules); push(preview, 'Using existing project dependencies.'); }
+      catch {
+        push(preview, 'Installing project dependencies with npm install (no paid services).');
+        await runCommand('npm', ['install', '--no-audit', '--no-fund'], projectPath, line => push(preview, line), 180000, preview.controller.signal);
+      }
     }
     if (previews.get(preview.projectId) !== preview || preview.generation !== generation) return;
     preview.status = 'starting';
     push(preview, 'Starting the project development server.');
-    const child = spawn('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
-      cwd: projectPath, env: { ...process.env, BROWSER: 'none', FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'
+    let command = script ? 'npm' : resolve(process.cwd(), 'node_modules/.bin/vite');
+    let args = script ? (script === 'dev' ? ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'] : ['run', 'start', '--', '--host', '127.0.0.1', '--port', String(port)]) : ['--host', '127.0.0.1', '--port', String(port), '--strictPort'];
+    if (script && /(^|[ /])next( |$)/.test((await readFile(packagePath, 'utf8')))) args = ['run', script, '--', '--hostname', '127.0.0.1', '--port', String(port)];
+    const child = spawn(command, args, {
+      cwd: projectPath, env: { ...process.env, HOST: '127.0.0.1', PORT: String(port), BROWSER: 'none', FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'
     });
     preview.child = child;
     const collect = (chunk: Buffer) => { for (const line of chunk.toString().split(/\r?\n/).filter(Boolean)) push(preview, line); };

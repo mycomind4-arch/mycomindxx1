@@ -69,7 +69,18 @@ The real Codex adapter is wired to the official SDK but has not completed a live
 - M5 validation: TypeScript typecheck passed; 15 tests passed; production web build passed; `git diff --check` passed; API and UI both returned HTTP 200.
 - Live Codex execution is still untested due the previously reported local Codex usage limit; Git checkpoint behavior is validated with isolated temporary repositories.
 
-- M6: deterministic milestone suite and decision on additional runtimes/integrations.
+- M7: deterministic milestone suite and decision on additional runtimes/integrations.
+
+## M6 — import, source editing and live preview: implemented and tested
+
+- Added Import project. It copies an existing local folder into the MycoMind workspace, preserves an existing .git directory/history, and initializes a Git snapshot when the source has no repository.
+- Import skips bulky generated folders such as node_modules, framework caches, build output and coverage. The original source folder is not modified.
+- Added a project file browser and in-app text editor with save, create and delete actions. It lists source/configuration files, skips Git internals, dependencies, build output and environment/credential files, and refuses path traversal or symlink escapes.
+- Text editing is limited to regular text files up to 1 MB; binary files and protected secret files are not opened in the editor.
+- Preview supports projects with npm dev or start scripts, plus static projects with a root index.html using the workspace Vite runtime. The preview stays loopback-only and appears in the embedded project preview.
+- Import/editor API test passed, including source copy, file listing, read/save/create, secret hiding, path traversal rejection and static HTML preview startup/stop.
+- Existing imported projects are ordinary project folders in the workspace and use the existing agent, verifier, Git checkpoint and rollback paths.
+- Preview support is web-focused. Native desktop/CLI and non-Node server runtimes can be imported and text-edited, but need a dedicated runtime adapter before they can run inside the browser preview.
 
 ## Current boundaries
 
