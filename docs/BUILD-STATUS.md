@@ -58,7 +58,17 @@ The real Codex adapter is wired to the official SDK but has not completed a live
 - Deterministic tests cover evidence inclusion, successful repair, repeated-failure stop and the three-attempt cap.
 - Live Codex repair has not been exercised because the local Codex usage limit was previously reported; the orchestration is verified with deterministic tests only.
 
-- M5: per-run Git checkpoints, diff and rollback.
+## M5 — Git checkpoints, change review and rollback: implemented and tested
+
+- Every real Codex run creates a pre-run Git checkpoint before the agent can edit project files; fake pipeline runs do not create misleading agent checkpoints.
+- Existing uncommitted work is included in the pre-run snapshot, while sensitive-looking files are blocked or excluded from the local Git index. Local Git exclusions cover environment files, credentials/secrets, private keys, dependency folders, build output and coverage output.
+- After the build/repair/verification path ends, MycoMind commits the run's resulting project changes and stores the pre/post refs on the run record.
+- Project UI shows changed file names/statuses and exposes Roll back run only when HEAD still matches the run commit and the working tree is clean.
+- Rollback restores the exact pre-run commit. It refuses to reset if newer commits or uncommitted edits are present.
+- Tests passed for change capture and rollback, secret/dependency exclusion, and refusal to overwrite newer uncommitted user work.
+- M5 validation: TypeScript typecheck passed; 15 tests passed; production web build passed; `git diff --check` passed; API and UI both returned HTTP 200.
+- Live Codex execution is still untested due the previously reported local Codex usage limit; Git checkpoint behavior is validated with isolated temporary repositories.
+
 - M6: deterministic milestone suite and decision on additional runtimes/integrations.
 
 ## Current boundaries

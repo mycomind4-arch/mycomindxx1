@@ -31,8 +31,11 @@
 - Persist repair/verification events; only a passing independent verifier yields `verified`.
 - Fake adapter stays pipeline-only and never invokes repair.
 
-## M5 — checkpoints and rollback
-- Git checkpoint before each run, run commit/tag after, diff view and rollback.
+## M5 — checkpoints and rollback (implemented)
+- Pre-run Git snapshot for every real Codex run; exclude local secrets and generated dependencies/build output.
+- Post-run commit, changed-file view, and rollback to the pre-run commit.
+- Rollback is guarded: refuse when HEAD moved or the working tree is dirty.
+- Isolated repository tests cover successful rollback, secret exclusions and protection of later user edits.
 
 ## M6 — milestone suite
 Five deterministic prompts: to-do list, Pomodoro timer, Markdown notes, expense tracker, unit converter. Require at least 4/5 verified on three consecutive runs and zero false positives.

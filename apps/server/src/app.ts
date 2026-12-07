@@ -5,8 +5,10 @@ import { cp, mkdir, access } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { simpleGit } from 'simple-git';
+import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
+import { sqlite } from './db';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -92,6 +94,33 @@ app.post('/api/projects', async (c) => {
 });
 
 import { getPreview, listPreviews, startPreview, stopPreview } from './preview-manager';
+
+
+app.get('/api/projects/:id/checkpoints', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const latest = sqlite.prepare("SELECT * FROM runs WHERE project_id = ? AND mode = 'codex' AND pre_ref IS NOT NULL ORDER BY started_at DESC LIMIT 1").get(project.id) as { id: string; pre_ref: string; post_ref: string | null; status: string } | undefined;
+  if (!latest?.post_ref) return c.json({ checkpoint: null });
+  const git = simpleGit(project.path);
+  const raw = await git.raw(['diff', '--name-status', latest.pre_ref, latest.post_ref]);
+  const changes = raw.split('\n').filter(Boolean).map(line => { const [status, ...parts] = line.split('\t'); return { status, path: parts.join(' → ') }; });
+  const current = (await git.revparse(['HEAD'])).trim();
+  const clean = (await git.status()).isClean();
+  return c.json({ checkpoint: { runId: latest.id, preRef: latest.pre_ref, postRef: latest.post_ref, status: latest.status, changes, rollbackAvailable: latest.pre_ref !== latest.post_ref && current === latest.post_ref && clean, currentMatches: current === latest.post_ref, clean } });
+});
+
+app.post('/api/projects/:id/checkpoints/:runId/rollback', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const run = sqlite.prepare("SELECT pre_ref, post_ref FROM runs WHERE id = ? AND project_id = ? AND mode = 'codex'").get(c.req.param('runId'), project.id) as { pre_ref: string | null; post_ref: string | null } | undefined;
+  if (!run?.pre_ref || !run.post_ref) return c.json({ error: 'No complete Git checkpoint exists for this run.' }, 404);
+  try {
+    await rollbackRun(project.path, run.pre_ref, run.post_ref);
+    return c.json({ ok: true, message: 'Project restored to its pre-run Git checkpoint.' });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Rollback was not completed.' }, 409);
+  }
+});
 
 app.get('/api/previews', (c) => c.json({ previews: listPreviews() }));
 app.get('/api/projects/:id/preview', async (c) => {

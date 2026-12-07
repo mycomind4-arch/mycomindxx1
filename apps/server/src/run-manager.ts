@@ -6,6 +6,7 @@ import { runCodexAdapter } from './agents/codex';
 import { runFakeAdapter, type AdapterEvent } from './agents/fake';
 import { verifyProject } from './verification-manager';
 import { runBoundedRepairLoop } from './repair-loop';
+import { createRunCheckpoint, finalizeRunCheckpoint } from './checkpoint-manager';
 
 export type RunMode = 'codex' | 'fake';
 export type RunRow = {
@@ -52,6 +53,7 @@ export function startRun(project: ProjectRow, prompt: string, mode: RunMode): st
   return id;
 }
 async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController): Promise<void> {
+  let preRef: string | null = null;
   let threadId = project.agent_thread_id;
   const saveThreadId = (nextId: string) => {
     threadId = nextId;
@@ -60,6 +62,11 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
   try {
     setStatus(id, 'building');
     record(id, 'run.started', { mode, realAgent: mode === 'codex' });
+    if (mode === 'codex') {
+      preRef = await createRunCheckpoint(project.path, id);
+      sqlite.prepare('UPDATE runs SET pre_ref = ? WHERE id = ?').run(preRef, id);
+      record(id, 'git.checkpoint', { stage: 'before', ref: preRef, message: 'Pre-run Git checkpoint secured.' });
+    }
     const stream = mode === 'fake'
       ? runFakeAdapter(prompt, controller.signal)
       : runCodexAdapter(prompt, project.path, threadId, controller.signal, saveThreadId);
@@ -133,6 +140,15 @@ async function executeRun(id: string, project: ProjectRow, prompt: string, mode:
       record(id, 'run.finished', { status: 'failed', note: message });
     }
   } finally {
+    if (mode === 'codex' && preRef) {
+      try {
+        const summary = await finalizeRunCheckpoint(project.path, id, preRef);
+        sqlite.prepare('UPDATE runs SET post_ref = ? WHERE id = ?').run(summary.postRef, id);
+        record(id, 'git.checkpoint', { stage: 'after', ...summary });
+      } catch (error) {
+        record(id, 'git.checkpoint.error', { message: error instanceof Error ? error.message : 'Could not save the run diff.' });
+      }
+    }
     active.delete(id);
   }
 }
