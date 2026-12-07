@@ -1,0 +1,34 @@
+# MycoMind XX1 implementation plan
+
+## M0 — local foundation
+- TypeScript workspace, Hono API, Vite/React UI, SQLite/Drizzle schema.
+- Black borderless workspace and collapsible text-first navigation.
+- Project creation copies the vendored starter and creates an initial Git commit.
+- Exit test: create a project from the UI, verify folder, database row and Git commit.
+
+## M1 — real run path
+- Codex SDK adapter plus deterministic fake adapter.
+- One run endpoint, one event mapper, SQLite event persistence and replayable SSE.
+- Cancel a run and kill the child process promptly.
+- Fake adapter proves pipeline contracts without consuming model quota; fake runs never count as real builds.
+
+## M2 — preview
+- Local dev-server manager, allocated port range, health polling, log stream and process-tree cleanup.
+
+## M3 — independent verifier
+- Install, typecheck, build, boot, HTTP, browser smoke and frozen acceptance checks.
+- Store acceptance tests outside generated project folders; hash and re-check before verification.
+- `verified` only when all required gates pass.
+
+## M4 — bounded fix loop
+- Feed structured verifier failures to the same agent thread.
+- Maximum three attempts; stop when the failure signature repeats.
+
+## M5 — checkpoints and rollback
+- Git checkpoint before each run, run commit/tag after, diff view and rollback.
+
+## M6 — milestone suite
+Five deterministic prompts: to-do list, Pomodoro timer, Markdown notes, expense tracker, unit converter. Require at least 4/5 verified on three consecutive runs and zero false positives.
+
+## Deferred until M6
+OpenCode adapter, MCPM-managed integrations, voice, multi-agent delegation, remote access, deployment, GhostDesk and self-modification.

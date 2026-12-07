@@ -1,0 +1,92 @@
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import { desc, eq } from 'drizzle-orm';
+import { cp, mkdir, access } from 'node:fs/promises';
+import { resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { simpleGit } from 'simple-git';
+import { db, schema } from './db';
+import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
+
+export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
+export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
+export function slugify(name: string): string { return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64); }
+const exists = async (path: string) => access(path).then(() => true).catch(() => false);
+export const app = new Hono();
+app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
+app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
+
+app.post('/api/projects/:id/runs', async (c) => {
+  const projectId = c.req.param('id');
+  const body: { prompt?: string; mode?: string } = await c.req.json<{ prompt?: string; mode?: string }>().catch(() => ({}));
+  const prompt = String(body.prompt || '').trim().slice(0, 6000);
+  const mode = (body.mode || 'codex') as RunMode;
+  if (!prompt) return c.json({ error: 'Enter a build request.' }, 400);
+  if (mode !== 'codex' && mode !== 'fake') return c.json({ error: 'Unknown agent mode.' }, 400);
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  const projectPath = resolve(project.path);
+  if (!projectPath.startsWith(projectsRoot + sep) || !await exists(projectPath)) return c.json({ error: 'Project path is outside the local workspace.' }, 400);
+  const runId = startRun({ id: project.id, path: projectPath, agent_thread_id: project.agentThreadId }, prompt, mode);
+  return c.json({ run: getRun(runId) }, 202);
+});
+
+app.get('/api/runs/:id', (c) => {
+  const run = getRun(c.req.param('id'));
+  return run ? c.json({ run }) : c.json({ error: 'Run not found.' }, 404);
+});
+
+app.post('/api/runs/:id/cancel', (c) => {
+  const id = c.req.param('id');
+  const run = getRun(id);
+  if (!run) return c.json({ error: 'Run not found.' }, 404);
+  if (!cancelRun(id)) return c.json({ error: 'Run is no longer active.' }, 409);
+  return c.json({ ok: true, status: 'cancelling' }, 202);
+});
+
+app.get('/api/runs/:id/events', (c) => {
+  const id = c.req.param('id');
+  if (!getRun(id)) return c.json({ error: 'Run not found.' }, 404);
+  return streamSSE(c, async (stream) => {
+    let aborted = false;
+    let lastSeq = 0;
+    stream.onAbort(() => { aborted = true; });
+    while (!aborted) {
+      const events = getRunEvents(id, lastSeq);
+      for (const event of events) {
+        await stream.writeSSE({ id: String(event.seq), event: event.kind, data: event.payload_json });
+        lastSeq = event.seq;
+      }
+      const run = getRun(id);
+      if (!run || ['unverified', 'failed', 'cancelled'].includes(run.status)) break;
+      await stream.sleep(250);
+    }
+  });
+});
+
+app.post('/api/projects', async (c) => {
+  const body: { name?: string } = await c.req.json<{ name?: string }>().catch(() => ({ name: '' }));
+  const name = String(body.name || '').trim().slice(0, 80);
+  const slug = slugify(name);
+  if (!name || !slug) return c.json({ error: 'Enter a project name.' }, 400);
+  await mkdir(projectsRoot, { recursive: true });
+  const target = resolve(projectsRoot, slug);
+  if (!target.startsWith(projectsRoot + sep) || await exists(target)) return c.json({ error: 'A project with that name already exists.' }, 409);
+  if (!await exists(templateRoot)) return c.json({ error: 'The local project template is missing.' }, 500);
+  try {
+    await cp(templateRoot, target, { recursive: true });
+    const git = simpleGit(target);
+    await git.init();
+    await git.addConfig('user.name', 'MycoMind');
+    await git.addConfig('user.email', 'mycomind@localhost');
+    await git.add('.');
+    await git.commit('mycomind: initial project');
+    const now = new Date().toISOString();
+    const project = { id: randomUUID(), slug, name, path: target, template: 'react-vite-tailwind', agentRuntime: 'codex', agentThreadId: null, previewPort: null, createdAt: now, updatedAt: now };
+    await db.insert(schema.projects).values(project);
+    return c.json({ project }, 201);
+  } catch (error) {
+    await import('node:fs/promises').then(({ rm }) => rm(target, { recursive: true, force: true }));
+    return c.json({ error: error instanceof Error ? error.message : 'Project creation failed.' }, 500);
+  }
+});

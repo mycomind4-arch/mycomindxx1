@@ -1,0 +1,83 @@
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { sqlite } from './db';
+import { runCodexAdapter } from './agents/codex';
+import { runFakeAdapter, type AdapterEvent } from './agents/fake';
+
+export type RunMode = 'codex' | 'fake';
+export type RunRow = {
+  id: string; project_id: string; prompt: string; status: string; attempt: number; started_at: string | null;
+  ended_at: string | null; error: string | null; usage_json: string | null; mode: RunMode;
+};
+type ProjectRow = { id: string; path: string; agent_thread_id: string | null };
+type StoredEvent = { run_id: string; seq: number; ts: string; kind: string; payload_json: string };
+const bus = new EventEmitter();
+bus.setMaxListeners(0);
+const active = new Map<string, AbortController>();
+const terminal = new Set(['unverified', 'failed', 'cancelled']);
+
+export function getRun(id: string): RunRow | undefined {
+  return sqlite.prepare('SELECT * FROM runs WHERE id = ?').get(id) as RunRow | undefined;
+}
+export function getRunEvents(id: string, after = 0): StoredEvent[] {
+  return sqlite.prepare('SELECT * FROM events WHERE run_id = ? AND seq > ? ORDER BY seq').all(id, after) as StoredEvent[];
+}
+function record(id: string, kind: string, payload: unknown): void {
+  const seq = Number((sqlite.prepare('SELECT COALESCE(MAX(seq), 0) + 1 AS next FROM events WHERE run_id = ?').get(id) as { next: number }).next);
+  const event: StoredEvent = { run_id: id, seq, ts: new Date().toISOString(), kind, payload_json: JSON.stringify(payload) };
+  sqlite.prepare('INSERT INTO events (run_id, seq, ts, kind, payload_json) VALUES (?, ?, ?, ?, ?)').run(id, seq, event.ts, kind, event.payload_json);
+  bus.emit(`run:${id}`, event);
+}
+export function subscribeRun(id: string, listener: (event: StoredEvent) => void): () => void {
+  const key = `run:${id}`; bus.on(key, listener); return () => bus.off(key, listener);
+}
+function setStatus(id: string, status: string, error: string | null = null): void {
+  sqlite.prepare('UPDATE runs SET status = ?, ended_at = ?, error = ? WHERE id = ?').run(status, terminal.has(status) ? new Date().toISOString() : null, error, id);
+  record(id, 'run.status', { status, error });
+}
+function storeAdapterEvent(id: string, event: AdapterEvent): void {
+  record(id, event.kind === 'error' ? 'agent.error' : event.kind, event.payload);
+}
+
+export function startRun(project: ProjectRow, prompt: string, mode: RunMode): string {
+  const id = randomUUID();
+  sqlite.prepare('INSERT INTO runs (id, project_id, prompt, status, attempt, started_at, mode) VALUES (?, ?, ?, ?, 0, ?, ?)').run(id, project.id, prompt, 'queued', new Date().toISOString(), mode);
+  record(id, 'run.status', { status: 'queued', mode });
+  const controller = new AbortController();
+  active.set(id, controller);
+  void executeRun(id, project, prompt, mode, controller);
+  return id;
+}
+async function executeRun(id: string, project: ProjectRow, prompt: string, mode: RunMode, controller: AbortController): Promise<void> {
+  try {
+    setStatus(id, 'building');
+    record(id, 'run.started', { mode, realAgent: mode === 'codex' });
+    const stream = mode === 'fake'
+      ? runFakeAdapter(prompt, controller.signal)
+      : runCodexAdapter(prompt, project.path, project.agent_thread_id, controller.signal, (threadId) => {
+          sqlite.prepare('UPDATE projects SET agent_thread_id = ?, updated_at = ? WHERE id = ?').run(threadId, new Date().toISOString(), project.id);
+        });
+    for await (const event of stream) storeAdapterEvent(id, event);
+    if (controller.signal.aborted) throw new DOMException('Run cancelled', 'AbortError');
+    setStatus(id, 'unverified');
+    record(id, 'run.finished', { status: 'unverified', note: mode === 'fake' ? 'Fake adapter test only; no build was performed.' : 'Agent finished; independent verification has not been implemented yet.' });
+  } catch (error) {
+    if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      setStatus(id, 'cancelled');
+      record(id, 'run.finished', { status: 'cancelled', note: 'Run cancelled.' });
+    } else {
+      const message = error instanceof Error ? error.message : 'Agent run failed.';
+      setStatus(id, 'failed', message);
+      record(id, 'agent.error', { message });
+      record(id, 'run.finished', { status: 'failed', note: message });
+    }
+  } finally {
+    active.delete(id);
+  }
+}
+export function cancelRun(id: string): boolean {
+  const controller = active.get(id);
+  if (!controller) return false;
+  controller.abort();
+  return true;
+}
