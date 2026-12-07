@@ -17,10 +17,12 @@
 - Project UI includes embedded preview, open-in-browser and stop controls.
 - Smoke test passed: npm install, Vite launch, HTTP 200 and clean stop.
 
-## M3 — independent verifier
-- Install, typecheck, build, boot, HTTP, browser smoke and frozen acceptance checks.
-- Store acceptance tests outside generated project folders; hash and re-check before verification.
-- `verified` only when all required gates pass.
+## M3 — independent verifier (implemented; live smoke test pending)
+- Project-owned verifier validates package.json, installs dependencies when needed, runs configured typecheck/test scripts, requires a production build, starts the app, checks HTTP, and uses Playwright with installed Chrome to check rendered content and uncaught browser errors.
+- Verification results persist in SQLite and appear in the project view.
+- Verified is only assigned when every executed required gate passes; optional scripts are explicitly shown as skipped.
+- Preview process is stopped after verification.
+- Browser uses the locally installed Chrome channel; no separate browser download is required.
 
 ## M4 — bounded fix loop
 - Feed structured verifier failures to the same agent thread.

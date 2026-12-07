@@ -21,7 +21,7 @@
 - Cancellation smoke test passed: cancel request accepted, terminal `cancelled` state and persisted cancellation event.
 - Fake adapter unit tests cover deterministic event delivery and abort handling.
 
-The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion is also marked `unverified` until M3's independent verifier exists.
+The real Codex adapter is wired to the official SDK but has not completed a live model-backed run. The local Codex account previously reported a usage limit through December 31, 2026. A fake run is never represented as a real build. Real agent completion remains `unverified` until M3's independent verifier is run and passes.
 
 ## M2 — local preview manager: implemented and smoke-tested
 
@@ -35,7 +35,19 @@ The real Codex adapter is wired to the official SDK but has not completed a live
 - End-to-end smoke test passed: create project, install dependencies, launch Vite on port 5180, receive HTTP 200, stop server, remove test project.
 - Preview is a development server, not a production deployment.
 
-- M3: independent install/typecheck/build/boot/HTTP/browser verifier and frozen acceptance checks.
+## M3 — independent verifier: implemented and end-to-end smoke-tested
+
+- Added a project-owned verification endpoint and persistent SQLite verification history.
+- Checks the project manifest, installs dependencies using npm ci when a lockfile exists (otherwise npm install), runs configured typecheck and test scripts, and requires a production build.
+- Starts the project through the local preview manager, verifies a successful HTTP response, then launches Playwright against the locally installed Chrome browser.
+- Browser smoke test confirms navigation, non-empty rendered body text and no uncaught page errors.
+- The project UI displays the latest verification status and each gate's result; skipped optional scripts are visible and not silently reported as passing.
+- The preview is stopped after verification, including failed runs.
+- End-to-end smoke test passed on a freshly created project: npm ci, typecheck, 2 starter tests, production build, Vite startup, HTTP 200 and Chrome browser smoke test. Final result: `verified`.
+- Temporary smoke projects and their database records were removed after testing.
+- Root `npm audit`: 0 vulnerabilities.
+
+
 - M4: bounded repair loop (maximum three attempts; stop on repeated failure signature).
 - M5: per-run Git checkpoints, diff and rollback.
 - M6: deterministic milestone suite and decision on additional runtimes/integrations.

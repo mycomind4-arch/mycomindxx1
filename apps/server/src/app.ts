@@ -134,3 +134,16 @@ app.get('/api/projects/:id/preview/events', async (c) => {
     }
   });
 });
+
+import { getLatestVerification, verifyProject } from './verification-manager';
+app.get('/api/projects/:id/verification', (c) => c.json({ verification: getLatestVerification(c.req.param('id')) }));
+app.post('/api/projects/:id/verification', async (c) => {
+  const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, c.req.param('id'))).limit(1);
+  if (!project) return c.json({ error: 'Project not found.' }, 404);
+  try {
+    const verification = await verifyProject({ id: project.id, path: project.path }, projectsRoot);
+    return c.json({ verification }, verification.status === 'verified' ? 200 : 422);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Verification failed.' }, 400);
+  }
+});
