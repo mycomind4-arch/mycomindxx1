@@ -9,7 +9,8 @@ import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
 import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-manager';
 import { sqlite } from './db';
-import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, callPluginTool, removePlugin } from './plugin-manager';
+import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
+import { finishGoogleDriveOAuth, startGoogleDriveOAuth } from './google-drive-auth';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -48,11 +49,15 @@ export const app = new Hono();
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
 
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
+app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
+app.post('/api/plugins/google-drive/connect', async (c) => { try { const body = await c.req.json<{ clientId?: string; clientSecret?: string }>(); const auth = startGoogleDriveOAuth(body.clientId || '', body.clientSecret || ''); return c.json(auth); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Google Drive sign-in.' }, 400); } });
+app.get('/', async (c) => { const code = c.req.query('code'); const state = c.req.query('state'); const providerError = c.req.query('error'); if (!code && !providerError) return c.text('MycoMind XX1 local API'); if (providerError) return c.html('<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive sign-in was not completed</h2><p>Return to MycoMind and try connecting again.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>', 400); try { await finishGoogleDriveOAuth(code || '', state || ''); registerGoogleDrivePlugin(); const connected = await connectPlugin('google-drive'); return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connected</h2><p>MycoMind discovered ${connected.tools.length} Drive tools. You can return to MycoMind.</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a><script>setTimeout(()=>location.href='http://127.0.0.1:5174',1800)</script></body></html>`); } catch (error) { const message = error instanceof Error ? error.message.replace(/[<>]/g, '') : 'Google Drive connection failed.'; return c.html(`<!doctype html><html><body style="background:#080808;color:#eee;font:16px system-ui;padding:40px"><h2>Google Drive connection failed</h2><p>${message}</p><a style="color:#aaa" href="http://127.0.0.1:5174">Return to MycoMind</a></body></html>`, 400); } });
 app.post('/api/plugins', async (c) => { try { const plugin = savePlugin(await c.req.json()); return c.json({ plugin }, 201); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not save plugin.' }, 400); } });
 app.post('/api/plugins/:id/connect', async (c) => { try { return c.json(await connectPlugin(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin connection failed.' }, 400); } });
 app.post('/api/plugins/:id/disconnect', async (c) => c.json(await disconnectPlugin(c.req.param('id'))));
+app.get('/api/plugins/:id/tools', async (c) => { try { return c.json({ tools: await getPluginTools(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not list plugin tools.' }, 400); } });
 app.post('/api/plugins/:id/tools/:tool/call', async (c) => { try { const body = await c.req.json<{ arguments?: Record<string, unknown> }>().catch(() => ({ arguments: {} })); return c.json({ result: await callPluginTool(c.req.param('id'), c.req.param('tool'), body.arguments || {}) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Plugin tool call failed.' }, 400); } });
-app.delete('/api/plugins/:id', async (c) => { await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
+app.delete('/api/plugins/:id', async (c) => { if (c.req.param('id') === 'google-drive') await removeBuiltInGoogleDrive(); else await removePlugin(c.req.param('id')); return c.json({ ok: true }); });
 app.get('/api/projects', async (c) => c.json({ projects: await db.select().from(schema.projects).orderBy(desc(schema.projects.updatedAt)) }));
 
 app.post('/api/projects/:id/runs', async (c) => {

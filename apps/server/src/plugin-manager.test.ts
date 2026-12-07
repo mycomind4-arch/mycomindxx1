@@ -28,4 +28,18 @@ describe('MCP plugin manager', () => {
       expect(manager.codexMcpServers()).not.toHaveProperty(id);
     } finally { await manager.removePlugin(id); }
   }, 15000);
+
+  it('connects to the Google Drive MCP bridge and discovers read-only tools without credentials', async () => {
+    const id = 'drive-test-' + randomUUID().slice(0, 8);
+    const cli = join(process.cwd(), 'node_modules/tsx/dist/cli.mjs');
+    const script = join(process.cwd(), 'apps/server/src/providers/google-drive-mcp.ts');
+    manager.savePlugin({ id, name: 'Drive MCP test', command: process.execPath, args: [cli, script], envKeys: ['PATH', 'HOME'] });
+    try {
+      const connected = await manager.connectPlugin(id);
+      const names = connected.tools.map(tool => tool.name);
+      expect(names).toContain('search_files');
+      expect(names).toContain('list_recent_files');
+      expect(names).toContain('read_file_content');
+    } finally { await manager.removePlugin(id); }
+  }, 15000);
 });

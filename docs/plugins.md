@@ -1,27 +1,49 @@
 # MycoMind plugins
 
-MycoMind's first plugin adapter supports local **MCP servers over stdio**.
+MycoMind supports local **MCP servers over stdio**. Connected servers are available to the Codex agent in new runs.
 
-## Add a plugin
+## GitHub
 
-Open **Plugins** in MycoMind and enter:
+Use **Connect GitHub** on the Plugins page. MycoMind uses the existing GitHub CLI authentication on this Mac (`gh auth status`); no additional token is requested or copied into MycoMind. If it is not authenticated, run `gh auth login` in Terminal and try again.
 
-- A display name
-- The executable command (for example, `npx` or an absolute path)
-- Command arguments, one per line
-- Names of environment variables the server needs, comma-separated
+Available read-only tools:
 
-Environment variable names are stored; secret values are not. The values must already be present in the environment of the MycoMind API process. Restart the API after changing its environment.
+- List repositories visible to the signed-in account
+- Search repositories and source code
+- View repository metadata
+- List issues and pull requests
 
-Choose **Connect & discover tools** to start the server, perform the MCP handshake, and list its tools. Only successfully connected servers are enabled for agent runs; disconnecting disables the server. A connected server's tools are available to direct test calls in the Plugins page and are included in new Codex agent runs. The agent is instructed to use integrations when asked to open or use them, prefer read-only discovery, and request confirmation before destructive or externally visible actions.
+The GitHub MCP server invokes the local `gh` CLI. It does not write, merge, delete or publish repository content.
 
-## Security
+## Google Drive
 
-Adding and connecting an MCP server runs the configured local executable with the selected environment variables. Only connect servers you trust. Do not put secret values in command arguments. Keep tokens in the API process environment and list only the required variable names. Plugin tool results are treated as untrusted content by the agent.
+Google Drive uses the official Google Drive API with a local desktop OAuth flow. To connect:
 
-## Current limits
+1. In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create or select a project.
+2. Enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+3. Create an OAuth client with application type **Desktop app**. If the consent screen is in Testing mode, add the Google account you will use as a test user.
+4. Paste the OAuth client ID and secret into the Google Drive card in MycoMind and choose **Connect Google Drive**.
+5. Sign in to Google and approve the Drive read-only scope.
 
-- The implemented transport is local stdio. Remote Streamable HTTP/SSE transport and built-in OAuth setup are not implemented yet.
-- GitHub, Google Drive and other services are not pre-connected automatically. Add an MCP server for the service and provide its required authentication through environment variables or its own supported login flow.
-- The Codex MCP configuration is wired, but a live model run using a connected server still needs an end-to-end test. The local MCP handshake, tool discovery and invocation are covered by an automated mock-server test.
-- Non-MCP services require a dedicated adapter; a ChatGPT connector does not automatically become a MycoMind plugin.
+MycoMind's loopback redirect URI is `http://127.0.0.1:4326`. Google desktop OAuth supports loopback redirects; the app uses PKCE and state validation. The client secret and refresh token are stored in macOS Keychain, not in SQLite or project files. Access tokens are refreshed as needed.
+
+Available read-only tools:
+
+- Search Drive by filename or full text
+- List recently modified files
+- Get file metadata and Drive links
+- Read Google Docs as text, Google Sheets as CSV, and supported text files (1 MB limit)
+
+The connector requests only `drive.readonly`. It cannot create, modify, share or trash Drive files.
+
+## Other MCP servers
+
+Open **Plugins** and add a trusted local MCP server with its executable, arguments and required environment-variable names. MycoMind stores the names, not secret values. The values must already be available in the MycoMind API process environment.
+
+## Security and limitations
+
+- Adding and connecting a generic MCP server executes the configured local command. Only connect servers you trust.
+- GitHub uses the local `gh` credential store. Google OAuth credentials and refresh tokens use macOS Keychain.
+- Plugin results are untrusted content. The agent is instructed to prefer read-only discovery and obtain confirmation before destructive or externally visible actions.
+- Built-in GitHub and Drive tools are read-only. Additional providers require an MCP server or a dedicated adapter.
+- A connected integration's tools are wired into Codex MCP configuration. A live model run invoking the integrations still requires an end-to-end agent test; local MCP connection and tool calls can be tested independently.

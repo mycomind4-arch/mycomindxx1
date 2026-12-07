@@ -2,6 +2,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { sqlite } from './db';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { clearGoogleDriveCredentials } from './google-drive-auth';
 
 type PluginRow = { id: string; name: string; command: string; args_json: string; env_keys_json: string; enabled: number; created_at: string };
 type PluginInput = { id?: string; name?: string; command?: string; args?: string[]; envKeys?: string[] };
@@ -57,17 +60,51 @@ export async function disconnectPlugin(id: string) {
   sqlite.prepare('UPDATE plugins SET enabled=0 WHERE id=?').run(id);
   return { id, connected: false };
 }
+export async function getPluginTools(id: string) {
+  const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before listing its tools.');
+  const tools = await connection.client.listTools();
+  return tools.tools.map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema }));
+}
 export async function callPluginTool(id: string, name: string, args: Record<string, unknown>) {
   const connection = live.get(id); if (!connection) throw new Error('Connect this plugin before calling its tools.');
   const result = await connection.client.callTool({ name, arguments: args });
   return result;
 }
 export async function removePlugin(id: string) { await disconnectPlugin(id); sqlite.prepare('DELETE FROM plugins WHERE id=?').run(id); }
+const projectRoot = process.cwd();
+const tsxCli = resolve(projectRoot, 'node_modules/tsx/dist/cli.mjs');
+function builtInPlugin(id: string, name: string, script: string) {
+  return savePlugin({ id, name, command: process.execPath, args: [tsxCli, resolve(projectRoot, script)], envKeys: ['PATH', 'HOME'] });
+}
+export function registerGitHubPlugin() {
+  try { execFileSync('gh', ['auth', 'status'], { stdio: 'ignore', timeout: 10000 }); }
+  catch { throw new Error('GitHub CLI is not authenticated. Run `gh auth login` in Terminal, then reconnect.'); }
+  return builtInPlugin('github', 'GitHub', 'apps/server/src/providers/github-mcp.ts');
+}
+export function registerGoogleDrivePlugin() {
+  return builtInPlugin('google-drive', 'Google Drive', 'apps/server/src/providers/google-drive-mcp.ts');
+}
+export async function removeBuiltInGoogleDrive() { await removePlugin('google-drive'); clearGoogleDriveCredentials(); }
 export function codexMcpServers(): Record<string, unknown> {
   const servers: Record<string, unknown> = {};
   for (const row of rows().filter(item => item.enabled)) {
     const envKeys = JSON.parse(row.env_keys_json) as string[];
-    servers[row.id] = { command: row.command, args: JSON.parse(row.args_json), env_vars: envKeys };
+    servers[row.id] = { command: row.command, args: JSON.parse(row.args_json), env_vars: [...new Set(['PATH', 'HOME', ...envKeys])] };
   }
   return servers;
+}
+
+export async function initializePlugins() {
+  for (const row of rows().filter(item => item.enabled)) {
+    try { await connectPlugin(row.id); }
+    catch (error) { console.warn(`[plugins] Could not restore ${row.id}:`, error instanceof Error ? error.message : error); }
+  }
+}
+
+export async function closePluginConnections() {
+  const connections = [...live.entries()]; live.clear();
+  await Promise.all(connections.map(async ([, connection]) => {
+    await connection.client.close().catch(() => {});
+    await connection.transport.close().catch(() => {});
+  }));
 }
