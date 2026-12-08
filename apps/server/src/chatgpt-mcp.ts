@@ -24,7 +24,7 @@ function authorized(req: IncomingMessage) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function makeServer() {
+export function createChatGPTMcpServer() {
   const server = new McpServer({ name: 'mycomind-chatgpt', version: '0.1.0' });
 
   server.registerTool('mycomind_list_projects', {
@@ -117,7 +117,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     return;
   }
 
-  const mcp = makeServer();
+  const mcp = createChatGPTMcpServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   try {
     await mcp.connect(transport);
