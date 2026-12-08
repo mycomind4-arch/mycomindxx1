@@ -70,11 +70,13 @@ server.setRequestHandler(CallToolRequestSchema, async request => {
   const name = request.params.name;
   const args = (request.params.arguments || {}) as Record<string, unknown>;
   if (name === 'mycomind_library_search') {
-    const query = String(args.query || '').toLowerCase().trim();
+    const rawQuery = String(args.query || '').trim();
+    const query = rawQuery.toLowerCase();
+    const normalizedQuery = searchable(rawQuery);
     const category = String(args.category || '').toLowerCase();
     const limit = Math.max(1, Math.min(30, Number(args.limit || 15)));
     const foundItems = items.filter(item => (!category || (item.category || '').toLowerCase().includes(category)) && [item.name,item.description,item.category,item.path].join(' ').toLowerCase().includes(query));
-    const foundComponents = components.filter(component => (!category || component.category.toLowerCase().includes(category)) && searchable([component.name,component.package,component.category,component.notes,component.runtime].join(' ')).includes(searchable(query)));
+    const foundComponents = components.filter(component => (!category || component.category.toLowerCase().includes(category)) && searchable([component.name,component.package,component.category,component.notes,component.runtime].join(' ')).includes(normalizedQuery));
     const results = [
       ...foundComponents.map(component => ({ type:'component', name:component.name, package:component.package, category:component.category, import:component.import, runtime:component.runtime, license:component.license, status:component.status, notes:component.notes, sourcePath:component.sourcePath, sourceFile:component.sourceFile })),
       ...foundItems.map(item => ({ type:item.kind || 'library-item', name:item.name, version:item.version, description:(item.description || '').slice(0,1000), category:item.category, path:item.path, has_dist:item.has_dist, has_types:item.has_types }))
