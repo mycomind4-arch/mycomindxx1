@@ -55,7 +55,10 @@ References:
 
 ## Validation checklist
 
-- [ ] Run the local stdio app through `npm run mcp:chatgpt` and confirm MCP tool discovery.\n- [ ] Test project listing, project status and safe file reads from ChatGPT Desktop.\n- [ ] Test component-library search with the existing local library available.\n- [ ] For the optional remote endpoint, start XX1 with a locally generated bearer token.
+- [ ] Run the local stdio app through `npm run mcp:chatgpt` and confirm MCP tool discovery.
+- [ ] Test project listing, project status and safe file reads from ChatGPT Desktop.
+- [ ] Test component-library search with the existing local library available.
+- [ ] For the optional remote endpoint, start XX1 with a locally generated bearer token.
 - [ ] Verify unauthenticated requests receive HTTP 401.
 - [ ] Verify authenticated MCP tool discovery returns only the four documented tools.
 - [ ] Test listing projects and reading a safe project file.
