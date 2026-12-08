@@ -4,6 +4,9 @@ import { desc, eq } from 'drizzle-orm';
 import { cp, mkdir, access, readdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
 import { resolve, sep, basename, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { homedir } from 'node:os';
 import { simpleGit } from 'simple-git';
 import { rollbackRun } from './checkpoint-manager';
 import { db, schema } from './db';
@@ -47,6 +50,8 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+const execFileAsync = promisify(execFile);
+const soundscapeOutputRoot = resolve(homedir(), '.mycomind-xx1', 'soundscapes');
 
 const defaultAppSettings = {
   appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
@@ -94,6 +99,37 @@ app.put('/api/settings', async (c) => {
   return c.json({ ok: true, settings: valid });
 });
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
+
+// Local-only render smoke test. It deliberately uses synthetic test video/audio,
+// never consumes provider credits, and is clearly labelled as non-production media.
+app.post('/api/soundscape/test-render', async (c) => {
+  const fileName = `soundscape-test-${Date.now()}.mp4`;
+  const output = resolve(soundscapeOutputRoot, fileName);
+  try {
+    await mkdir(soundscapeOutputRoot, { recursive: true });
+    await execFileAsync('ffmpeg', [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24:duration=12',
+      '-f', 'lavfi', '-i', 'anoisesrc=color=pink:sample_rate=48000:duration=12',
+      '-vf', 'hue=h=70:s=0.65,eq=contrast=1.1:brightness=-0.05',
+      '-af', 'lowpass=f=3800,highpass=f=110,volume=0.045',
+      '-t', '12', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '30',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', output
+    ], { timeout: 120_000, maxBuffer: 2 * 1024 * 1024 });
+    return c.json({ ok: true, fileName, durationSeconds: 12, kind: 'synthetic-pipeline-test', paidGeneration: false, message: 'Synthetic test pattern and filtered pink noise. This is not rainforest footage or recorded rain.' }, 201);
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Local FFmpeg test render failed.' }, 500);
+  }
+});
+app.get('/api/soundscape/test-render/:file', async (c) => {
+  const fileName = c.req.param('file');
+  if (!/^soundscape-test-\d+\.mp4$/.test(fileName)) return c.json({ error: 'Invalid test render name.' }, 400);
+  try {
+    const filePath = resolve(soundscapeOutputRoot, fileName);
+    const bytes = await readFile(filePath);
+    return c.body(bytes, 200, { 'Content-Type': 'video/mp4', 'Content-Length': String(bytes.byteLength), 'Cache-Control': 'no-store', 'Content-Disposition': `inline; filename=\"${fileName}\"` });
+  } catch { return c.json({ error: 'Test render was not found.' }, 404); }
+});
 
 app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
 app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
