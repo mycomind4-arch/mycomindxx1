@@ -181,3 +181,35 @@ When changing this inventory:
 3. Separate facts, documentation claims, test evidence, and unresolved assumptions.
 4. Record changed files, commit SHA, and validation outcome.
 5. Keep unresolved items visible; do not turn unknown into passed.
+
+
+## Local Mac inspection — 2026-12-08
+
+Desktop Commander confirmed the registered MacBook-Pro-3 is online. The following was inspected read-only:
+
+- `/Users/macdizzle/Standalone` exists and contains the original Python/FastAPI application, its docs/tests, runtime data, and a `library/` directory. Treat it as protected and do not edit it during normal XX1 work.
+- `/Users/macdizzle/Standalone Engines` exists as the central local reusable library. Its README documents standalone engines, reusable UI/evidence components, adapters, and third-party source collections. It records verification evidence and licensing caveats per package. The directory is present locally; it was not found as a repository under the GitHub owner `macdizzle` in the initial repository listing.
+- `/Users/macdizzle/mycomind XX1` exists and is the local XX1 working tree. It contains the TypeScript app structure, package workspaces, copied component packages, tests, documentation, and retained legacy `backend/` and `frontend/` directories.
+- The checked-in local `mycomind XX1/docs/ARCHITECTURE.md` still describes FastAPI + Codex CLI, while the local README, package scripts, and build-status document describe Hono + Codex SDK. This confirms the documentation inconsistency is present in the local working tree too.
+- The documented local experimental path `/Users/macdizzle/MyCoMind-Experiments/MyCoMind-Adaptive-Workspace` was not found. Do not assume it exists at that path; locate the current experimental workspace before touching it.
+- The top-level `/Users/macdizzle/AGENTS.md` contains InsForge project instructions and is not the governing instruction file for the XX1 repository. The project-specific `mycomind XX1/AGENTS.md` contains the XX1 safety and development rules.
+
+### Local XX1 working-tree protection
+
+At inspection time, `/Users/macdizzle/mycomind XX1` was on branch `main`, with remote `origin` pointing to `https://github.com/mycomind4-arch/mycomindxx1.git`. The most recent local commit reported was `f5b3b30 Fix component library search normalization`.
+
+The working tree contained these uncommitted user changes:
+
+- Modified: `apps/server/src/app.ts`
+- Modified: `apps/web/src/ui/App.tsx`
+- Untracked: `apps/web/src/ui/SoundscapeStudio.tsx`
+- Untracked: `apps/web/src/ui/soundscape-studio.css`
+- Untracked: `docs/SOUNDSCAPE-STUDIO.md`
+
+**Do not reset, clean, overwrite, stash, commit, or otherwise disturb these changes without explicit instruction.** They appear to be active Soundscape Studio work. No local files were changed during this reconnaissance.
+
+The local `Projects/` directory also contains many MycoMind test/import scratch folders. Do not bulk-delete them; first identify ownership, age, and whether any contain user work.
+
+## Audit status update
+
+Local filesystem reconnaissance is now complete at the directory/document level for the original app, XX1, and the Standalone Engines library. Source-code execution, fresh test runs, local server health checks, and a full library maturity/license audit have not yet been performed. The GitHub inventory file is committed remotely; local XX1 changes remain untouched.
