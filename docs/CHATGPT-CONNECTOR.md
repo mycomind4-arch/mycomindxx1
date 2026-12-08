@@ -11,9 +11,9 @@ This connector exposes a deliberately read-only subset of MycoMind XX1 over the 
 
 It does not expose arbitrary shell execution, file writes, deletion, Git pushes, deployment, browser control or unrestricted tool execution. File reads block environment files, credential-like names, dependency/build folders, Git internals, symlinks and paths outside the selected project. File reads are capped at 256 KB.
 
-## Enable the local MCP endpoint
+## Recommended: ChatGPT Desktop local plugin\n\nXX1 also provides a local stdio MCP app, which avoids publishing a network endpoint or creating a tunnel. It runs on the same Mac as MycoMind and shares the same local database and workspace. This is the preferred route for a personal installation.\n\n1. Install/open ChatGPT Desktop on the Mac where XX1 is installed.\n2. Use Plugin Creator to create a private plugin with a local MCP app.\n3. Configure its command to run `npm` with arguments `--prefix`, the absolute path to the `mycomindxx1` repository, `run`, `mcp:chatgpt`. Replace the repository path with the real path on that Mac.\n4. The local app starts `apps/server/src/chatgpt-local-mcp.ts` through the existing `tsx` dependency. It resolves the repository root from its own source location, opens the existing XX1 database, and connects to the existing component-library MCP provider.\n5. Select the plugin in ChatGPT Desktop and test the four read-only tools.\n\nLocal MCP apps run in ChatGPT Desktop only; saving a plugin with local apps does not make those tools available on ChatGPT web or mobile. Plan and account eligibility still depend on the plugin capabilities available to the account. See the Plugins in ChatGPT help page for current details.\n\n## Optional: enable the authenticated remote MCP endpoint\n\nUse this only if you specifically need ChatGPT web or another remote MCP client to reach XX1. It requires an HTTPS endpoint or a supported Secure MCP Tunnel.\n\n## Enable the local MCP endpoint
 
-The endpoint is disabled unless a bearer token is configured.
+The remote HTTP endpoint is disabled unless a bearer token is configured.
 
 1. Generate a unique token locally: `openssl rand -hex 32`.
 2. Set `MYCOMIND_CHATGPT_MCP_TOKEN` in the environment used to start MycoMind. Do not commit the token, place it in source code, or paste it into project files.
@@ -31,7 +31,7 @@ When configuring the custom MCP server, use the HTTPS tunnel URL ending in `/mcp
 
 ## ChatGPT plan availability
 
-OpenAI's current Help Center documentation says custom MCP server connections and full MCP support are available on ChatGPT Business and Enterprise/Edu. Pro users can connect custom MCP servers with read/fetch permissions. Free is not listed as supported for custom MCP server connections. Therefore the local endpoint can be built and tested independently, but ChatGPT account eligibility must be confirmed before expecting to add it in ChatGPT web.
+OpenAI's current Help Center documentation says custom remote MCP server connections and full MCP support are available on ChatGPT Business and Enterprise/Edu. Pro users can connect custom remote MCP servers with read/fetch permissions. Free is not listed as supported for custom remote MCP server connections. Local MCP apps are a separate ChatGPT Desktop plugin capability; availability depends on the account and plugin capabilities shown in the product. Confirm eligibility in ChatGPT Desktop before considering a plan change.
 
 References:
 - https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
