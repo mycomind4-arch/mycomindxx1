@@ -54,7 +54,7 @@ XX1 includes the original MycoMind UI and Legal Evidence component packages, sel
 
 See [docs/ORIGINAL-LIBRARY-AND-TOOLS.md](docs/ORIGINAL-LIBRARY-AND-TOOLS.md) for component compatibility, tool availability and verification limits.
 
-## Development checks
+## ChatGPT connector (experimental)\n\nXX1 includes an authenticated, read-only MCP endpoint for connecting ChatGPT to projects and the reusable component library. It is disabled until `MYCOMIND_CHATGPT_MCP_TOKEN` is configured. See [docs/CHATGPT-CONNECTOR.md](docs/CHATGPT-CONNECTOR.md) for security boundaries, setup and account availability.\n\n## Development checks
 
 ```bash
 npm run typecheck
