@@ -46,6 +46,52 @@ async function listProjectFiles(root: string, directory = '', depth = 0, output:
   return output;
 }
 export const app = new Hono();
+
+const defaultAppSettings = {
+  appearance: { density: 'comfortable', sidebarBehavior: 'auto' },
+  workspace: { confirmDestructiveActions: true, autoRefreshFiles: true },
+  agent: { defaultMode: 'codex', streamActivity: true },
+  preview: { autoStartOnProjectOpen: false, openInNewTab: true }
+};
+function readAppSettings() {
+  const row = sqlite.prepare('SELECT value_json FROM settings WHERE key = ?').get('app') as { value_json: string } | undefined;
+  if (!row) return defaultAppSettings;
+  try {
+    const saved = JSON.parse(row.value_json);
+    return {
+      appearance: { ...defaultAppSettings.appearance, ...(saved.appearance || {}) },
+      workspace: { ...defaultAppSettings.workspace, ...(saved.workspace || {}) },
+      agent: { ...defaultAppSettings.agent, ...(saved.agent || {}) },
+      preview: { ...defaultAppSettings.preview, ...(saved.preview || {}) }
+    };
+  } catch { return defaultAppSettings; }
+}
+app.get('/api/settings', (c) => c.json({ settings: readAppSettings(), workspacePath: projectsRoot }));
+app.put('/api/settings', async (c) => {
+  const body = await c.req.json<{ settings?: Record<string, any> }>().catch((): { settings?: Record<string, any> } => ({}));
+  const input = body.settings || {};
+  const current = readAppSettings();
+  const valid = {
+    appearance: {
+      density: ['comfortable', 'compact'].includes(input.appearance?.density) ? input.appearance.density : current.appearance.density,
+      sidebarBehavior: ['auto', 'expanded', 'collapsed'].includes(input.appearance?.sidebarBehavior) ? input.appearance.sidebarBehavior : current.appearance.sidebarBehavior
+    },
+    workspace: {
+      confirmDestructiveActions: typeof input.workspace?.confirmDestructiveActions === 'boolean' ? input.workspace.confirmDestructiveActions : current.workspace.confirmDestructiveActions,
+      autoRefreshFiles: typeof input.workspace?.autoRefreshFiles === 'boolean' ? input.workspace.autoRefreshFiles : current.workspace.autoRefreshFiles
+    },
+    agent: {
+      defaultMode: ['codex', 'fake'].includes(input.agent?.defaultMode) ? input.agent.defaultMode : current.agent.defaultMode,
+      streamActivity: typeof input.agent?.streamActivity === 'boolean' ? input.agent.streamActivity : current.agent.streamActivity
+    },
+    preview: {
+      autoStartOnProjectOpen: typeof input.preview?.autoStartOnProjectOpen === 'boolean' ? input.preview.autoStartOnProjectOpen : current.preview.autoStartOnProjectOpen,
+      openInNewTab: typeof input.preview?.openInNewTab === 'boolean' ? input.preview.openInNewTab : current.preview.openInNewTab
+    }
+  };
+  sqlite.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run('app', JSON.stringify(valid));
+  return c.json({ ok: true, settings: valid });
+});
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
 
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
