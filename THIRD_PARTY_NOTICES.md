@@ -1,5 +1,7 @@
-# Third-party notices
+# Third-party and source notices
 
-The active workspace depends on the packages listed in `package.json`, including the official `@openai/codex-sdk` package. Their license and notice files remain with the installed package distribution; no Codex SDK source has been copied into this repository.
+- MycoMind UI Components and MycoMind Legal Evidence Components: MIT, Copyright 2026 MyComind. See each package's LICENSE.
+- ReUI source copied from the original MycoMind Component Foundry: MIT, Copyright 2025 Keenthemes Inc. See licenses/REUI-LICENSE.md in the source collection and the copied docs.
+- Original Manus-compatible tool runtime: copied from the original MycoMind legacy/manus-agent source. The original MycoMind repository is MIT; see third_party/mycomind-manus-runtime/MYCOMIND-LICENSE. Tool modules retain their original module headers and notices.
 
-No upstream application source has been vendored as part of M0 or M1. Before copying source from Dyad, bolt.diy, OpenHands or another repository, verify the exact revision and license, preserve its license/notice files, and record the copied paths here.
+- Component Foundry specialist integrations are retained as isolated source/manifest references. Assistant UI and Plate inspected packages are MIT; Tremor is Apache-2.0. Preserve the copied license texts under packages/component-foundry/licenses and recheck individual plugin/package notices before redistribution.

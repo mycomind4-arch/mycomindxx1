@@ -25,6 +25,9 @@ A reference is not an installed or operational integration.
 - Prefer focused adapters/packages over merging entire competing products.
 - Render only validated, registered UI components; never execute model-generated UI code directly.
 - Every external engine needs a health check, permission model, timeout, error contract and uninstall path.
+- Search and inspect the original MycoMind library before building a new capability. Stage only the specific permissively licensed package needed.
+- Do not execute imported code before reviewing its package scripts, dependencies and source.
+- Do not edit the protected original installation at `~/Standalone`.
 
 ## MycoMind XX1 core implementation choices
 
@@ -33,12 +36,29 @@ A reference is not an installed or operational integration.
 | Hono | https://github.com/honojs/hono | Small local API and SSE endpoints | Integrated |
 | Drizzle ORM | https://github.com/drizzle-team/drizzle-orm | Typed SQLite data access and schema | Integrated |
 | better-sqlite3 | https://github.com/WiseLibs/better-sqlite3 | Local single-file database | Integrated |
-| simple-git | https://github.com/steveukx/git-js | Per-project Git initialization and checkpoints | Integrated for initial project commit |
-| Codex TypeScript SDK | https://github.com/openai/codex/tree/main/sdk/typescript | Default agent runtime, streamed thread events and cancellation | Integrated; live model test blocked by account usage limit |
-| OpenCode SDK | https://github.com/anomalyco/opencode | Optional alternate runtime and local-model path | Deferred until M6 |
-| Playwright Test | https://github.com/microsoft/playwright | Independent MycoMind-owned verifier | Planned for M3 |
-| assistant-ui | https://github.com/assistant-ui/assistant-ui | Chat streaming, tools and approval UI primitives | Evaluate after M3 |
-| shadcn/ui | https://github.com/shadcn-ui/ui | Accessible copy-in UI components | Evaluate selectively |
+| simple-git | https://github.com/steveukx/git-js | Per-project Git initialization, checkpoints and rollback | Integrated |
+| Codex TypeScript SDK | https://github.com/openai/codex/tree/main/sdk/typescript | Default agent runtime, streamed thread events and cancellation | Integrated; live model task remains unverified due account usage limit |
+| OpenCode SDK | https://github.com/anomalyco/opencode | Optional alternate runtime and local-model path | Deferred until the core agent and approval workflow are stable |
+| Playwright Test | https://github.com/microsoft/playwright | Independent MycoMind-owned verifier | Integrated; package, test, build, preview and browser smoke checks |
+| assistant-ui | https://github.com/assistant-ui/assistant-ui | Chat streaming, tools and approval UI primitives | Source/manifest copied into isolated React 18 workspace; MycoMind runtime adapter deferred |
+| shadcn/ui | https://github.com/shadcn-ui/ui | Accessible copy-in UI components | Evaluate selectively; prefer the MycoMind component package first |
 | MCPM | https://github.com/pathintegral-institute/mcpm.sh | Optional MCP server installation and profiles | Deferred until a real task needs MCP |
+
+## Original MycoMind library and tools
+
+The source is the protected local installation at `~/Standalone`. The source app, databases and credentials remain untouched.
+
+| Source package / runtime | License | Intended use | XX1 status |
+|---|---|---|---|
+| MycoMind UI Components (`@mycomind/ui-components`) | MIT | Accessible React UI primitives, navigation, fields, data, workflow, chat and document components | Copied package; generated-app dependency; 29 component tests pass |
+| MycoMind Legal Evidence Components (`@mycomind/legal-evidence-components`) | MIT | Evidence citations, provenance, exhibits, timelines and comparison UI | Copied package; generated-app dependency; 10 component tests pass |
+| ReUI selected source | MIT, Keenthemes | Advanced grids, filters, kanban, calendar, Gantt, tree, signature and related components | Selected source copied with notices; React 19/Tailwind v4/Base UI dependencies must be inspected per component |
+| Assistant UI | MIT | Advanced chat/tool-call UI | Isolated React 18 source/manifest reference; not wired to the agent runtime |
+| Tremor | Apache-2.0 | Analytics dashboards and charts | Isolated React 18 source/manifest reference; not in the React 19 starter |
+| Plate | MIT for inspected `platejs` package | Rich-text editor | Isolated React 18 source/manifest reference; review individual plugin licenses |
+| Original Manus-compatible tool runtime | Original MycoMind MIT source | Reuse the original registered tools behind an XX1 MCP adapter | 149 tools catalogued; 60 low-risk tools exposed, 30 blocked, 59 withheld until XX1 has an approval queue |
+| Original library index | Original MycoMind local metadata | Search original engines and reusable packages | 96-entry snapshot plus named component catalog exposed through MCP |
+
+The generated React starter uses local `file:` dependencies for the two stable MycoMind packages. Component Foundry specialist packages remain isolated until their peer dependencies and runtime wiring are verified. The original tool worker uses a separate XX1 data directory and only the selected project as its workspace; it does not use the original application's databases.
 
 Dyad and bolt.diy remain product references for preview UX and project templates, not runtime dependencies. Do not copy fair-source Dyad `src/pro` code. Verify exact upstream revisions and licenses before vendoring source.

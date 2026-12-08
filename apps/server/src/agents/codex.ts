@@ -1,6 +1,5 @@
 import { Codex, type ThreadEvent } from '@openai/codex-sdk';
 import type { AdapterEvent } from './fake';
-
 import { codexMcpServers } from '../plugin-manager';
 
 export async function* runCodexAdapter(
@@ -10,26 +9,33 @@ export async function* runCodexAdapter(
   signal: AbortSignal,
   onThreadId: (threadId: string) => void
 ): AsyncGenerator<AdapterEvent> {
-  const mcpServers = codexMcpServers();
-  const codex = new Codex({ config: Object.keys(mcpServers).length ? { mcp_servers: mcpServers as never } : undefined });
-  const options = {
-    workingDirectory,
-    sandboxMode: 'workspace-write' as const,
-    approvalPolicy: 'on-request' as const,
-    networkAccessEnabled: false,
-    threadSource: 'mycomind-xx1'
-  };
-  const thread = existingThreadId ? codex.resumeThread(existingThreadId, options) : codex.startThread(options);
-  const pluginIds = Object.keys(mcpServers);
-  const agentPrompt = pluginIds.length
-    ? `MycoMind connected integrations are available through MCP tools: ${pluginIds.join(', ')}. When the user asks to open, inspect, search, or use one, use its tools directly rather than merely describing how. Prefer read-only discovery first. Before destructive or externally visible actions (delete, send, publish, modify, purchase), explain the action and obtain confirmation. Never expose credentials.\n\nUser request: ${prompt}`
-    : prompt;
-  const { events } = await thread.runStreamed(agentPrompt, { signal });
-  for await (const event of events) {
-    if (event.type === 'thread.started') onThreadId(event.thread_id);
-    const mapped = mapCodexEvent(event);
-    if (mapped?.kind === 'error') throw new Error(mapped.payload.message);
-    if (mapped) yield mapped;
+  const previousProjectPath = process.env.MYCOMIND_PROJECT_PATH;
+  process.env.MYCOMIND_PROJECT_PATH = workingDirectory;
+  try {
+    const mcpServers = codexMcpServers();
+    const codex = new Codex({ config: Object.keys(mcpServers).length ? { mcp_servers: mcpServers as never } : undefined });
+    const options = {
+      workingDirectory,
+      sandboxMode: 'workspace-write' as const,
+      approvalPolicy: 'on-request' as const,
+      networkAccessEnabled: false,
+      threadSource: 'mycomind-xx1'
+    };
+    const thread = existingThreadId ? codex.resumeThread(existingThreadId, options) : codex.startThread(options);
+    const pluginIds = Object.keys(mcpServers);
+    const agentPrompt = pluginIds.length
+      ? `MycoMind connected integrations are available through MCP tools: ${pluginIds.join(', ')}. For UI and engine work, search and inspect the MycoMind library before creating equivalents. Stage only the relevant library item into this project, preserve licenses, and do not execute imported code without inspecting its scripts and dependencies. Use Original MycoMind tools when their schemas fit the task; consult mycomind_original_tools_catalog for availability. Only low-risk, non-blocked original tools are executable; medium/high-risk tools are withheld until an XX1 approval workflow exists. Prefer read-only discovery first. Before destructive or externally visible actions (delete, send, publish, modify, purchase), explain the action and obtain confirmation. Never expose credentials.\\n\\nUser request: ${prompt}`
+      : prompt;
+    const { events } = await thread.runStreamed(agentPrompt, { signal });
+    for await (const event of events) {
+      if (event.type === 'thread.started') onThreadId(event.thread_id);
+      const mapped = mapCodexEvent(event);
+      if (mapped?.kind === 'error') throw new Error(mapped.payload.message);
+      if (mapped) yield mapped;
+    }
+  } finally {
+    if (previousProjectPath === undefined) delete process.env.MYCOMIND_PROJECT_PATH;
+    else process.env.MYCOMIND_PROJECT_PATH = previousProjectPath;
   }
 }
 

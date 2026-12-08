@@ -2,7 +2,7 @@
 
 These are the exact public upstream revisions already checked out in the user's reusable research library. The full source trees remain in that library; MycoMind XX1 does not duplicate those repositories. Dockview is installed as a pinned npm dependency.
 
-Research root: /Users/macdizzle/Standalone Engines/Reusable Libraries/Adaptive Workspace Research/sources
+Research root: ~/Standalone Engines/Reusable Libraries/Adaptive Workspace Research/sources
 
 | Repository | Remote | Commit |
 |---|---|---|

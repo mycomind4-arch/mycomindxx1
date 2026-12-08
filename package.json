@@ -11,9 +11,10 @@
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "tsx watch apps/server/src/index.ts",
     "dev:web": "vite --config apps/web/vite.config.ts --host 127.0.0.1",
-    "build": "npm run typecheck && vite build --config apps/web/vite.config.ts",
+    "build": "npm run build --prefix packages/mycomind-ui-components && npm run build --prefix packages/legal-evidence-components && npm run typecheck && vite build --config apps/web/vite.config.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:components": "npm run test --workspace=@mycomind/ui-components && npm run test --workspace=@mycomind/legal-evidence-components"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",

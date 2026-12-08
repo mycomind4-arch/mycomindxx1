@@ -14,3 +14,9 @@ test-results/
 .DS_Store
 __pycache__/
 *.py[cod]
+
+# The stable local component packages are shipped with their compiled output.
+!packages/mycomind-ui-components/dist/
+!packages/mycomind-ui-components/dist/**
+!packages/legal-evidence-components/dist/
+!packages/legal-evidence-components/dist/**
