@@ -90,7 +90,7 @@ function makeServer() {
     },
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
   }, async ({ query, category }) => {
-    const args: Record<string, unknown> = { query };
+    const args: Record<string, unknown> = { query, limit: 15 };
     if (category) args.category = category;
     const result = await callPluginTool('mycomind-library', 'mycomind_library_search', args);
     return { content: [{ type: 'text', text: JSON.stringify(result) }] };
