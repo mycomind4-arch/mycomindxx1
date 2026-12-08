@@ -73,7 +73,17 @@ export function createChatGPTMcpServer() {
     }
     const target = resolve(root, normalized);
     if (!target.startsWith(root + sep)) throw new Error('File path is outside this project.');
-    const [rootReal, targetReal] = await Promise.all([realpath(root), realpath(target)]);
+
+    // Validate the canonical project root too: a project directory can itself be
+    // a symlink whose resolved target escapes the configured workspace.
+    const [projectsRootReal, rootReal, targetReal] = await Promise.all([
+      realpath(projectsRoot),
+      realpath(root),
+      realpath(target)
+    ]);
+    if (rootReal === projectsRootReal || !rootReal.startsWith(projectsRootReal + sep)) {
+      throw new Error('Project resolves outside the configured MycoMind projects directory.');
+    }
     if (!targetReal.startsWith(rootReal + sep)) throw new Error('Symbolic links outside the project are blocked.');
     const info = await lstat(target);
     if (!info.isFile() || info.isSymbolicLink()) throw new Error('Only regular files can be read.');
