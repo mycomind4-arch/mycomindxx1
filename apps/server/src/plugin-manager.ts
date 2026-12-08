@@ -20,6 +20,7 @@ process.env.MYCOMIND_LIBRARY_INDEX ||= resolve(projectRoot, 'packages/component-
 process.env.MYCOMIND_TOOLS_RUNTIME ||= resolve(projectRoot, 'third_party/mycomind-manus-runtime/mycomind_tool_runtime.py');
 process.env.MYCOMIND_PYTHON ||= resolve(originalRoot, '.venv/bin/python');
 process.env.MYCOMIND_DATA_DIR ||= resolve(homedir(), '.mycomind-xx1/original-tools-data');
+process.env.MYCOMIND_APPROVAL_DB ||= resolve(homedir(), '.mycomind-xx1/approvals.sqlite');
 process.env.MYCOMIND_PUBLIC_DIR ||= resolve(homedir(), '.mycomind-xx1/original-tools-public');
 process.env.MYCOMIND_PROJECT_PATH ||= resolve(homedir(), '.mycomind-xx1/tool-workspace');
 process.env.MYCOMIND_PROJECTS_ROOT ||= resolve(projectRoot, 'workspace/projects');
@@ -105,7 +106,7 @@ export function registerGoogleDrivePlugin() {
 export function registerOriginalToolsPlugin() {
   ensureGitHubToken();
   return builtInPlugin('original-tools', 'Original MycoMind Tools', 'apps/server/src/providers/original-tools-mcp.ts', [
-    'MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_PUBLIC_DIR','MYCOMIND_PROJECT_PATH', ...(process.env.GITHUB_TOKEN ? ['GITHUB_TOKEN'] : [])
+    'MYCOMIND_TOOLS_RUNTIME','MYCOMIND_PYTHON','MYCOMIND_DATA_DIR','MYCOMIND_PUBLIC_DIR','MYCOMIND_PROJECT_PATH','MYCOMIND_APPROVAL_DB', ...(process.env.GITHUB_TOKEN ? ['GITHUB_TOKEN'] : [])
   ]);
 }
 export function registerMycoMindLibraryPlugin() {

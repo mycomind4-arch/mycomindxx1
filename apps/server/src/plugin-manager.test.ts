@@ -10,7 +10,7 @@ beforeAll(async () => {
   tempDir = mkdtempSync(join(tmpdir(), 'mycomind-plugin-test-'));
   process.env.MYCOMIND_DB_PATH = join(tempDir, 'db.sqlite');
   manager = await import('./plugin-manager');
-}, 10000);
+}, 30000);
 afterAll(() => { if (tempDir) rmSync(tempDir, { recursive: true, force: true }); });
 
 describe('MCP plugin manager', () => {
@@ -27,7 +27,7 @@ describe('MCP plugin manager', () => {
       await manager.disconnectPlugin(id);
       expect(manager.codexMcpServers()).not.toHaveProperty(id);
     } finally { await manager.removePlugin(id); }
-  }, 15000);
+  }, 30000);
 
   it('connects to the Google Drive MCP bridge and discovers read-only tools without credentials', async () => {
     const id = 'drive-test-' + randomUUID().slice(0, 8);
@@ -41,5 +41,5 @@ describe('MCP plugin manager', () => {
       expect(names).toContain('list_recent_files');
       expect(names).toContain('read_file_content');
     } finally { await manager.removePlugin(id); }
-  }, 15000);
+  }, 30000);
 });

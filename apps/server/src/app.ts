@@ -11,6 +11,7 @@ import { cancelRun, getRun, getRunEvents, startRun, type RunMode } from './run-m
 import { sqlite } from './db';
 import { listPlugins, savePlugin, connectPlugin, disconnectPlugin, getPluginTools, callPluginTool, removePlugin, registerGitHubPlugin, registerGoogleDrivePlugin, removeBuiltInGoogleDrive } from './plugin-manager';
 import { finishGoogleDriveOAuth, startGoogleDriveOAuth } from './google-drive-auth';
+import { approveAndExecute, getApprovals, rejectApproval } from './approval-manager';
 
 export const projectsRoot = resolve(process.env.MYCOMIND_PROJECTS_ROOT || resolve(process.cwd(), 'workspace/projects'));
 export const templateRoot = resolve(process.cwd(), 'templates/react-vite-tailwind');
@@ -94,6 +95,9 @@ app.put('/api/settings', async (c) => {
 });
 app.get('/health', (c) => c.json({ ok: true, app: 'MycoMind XX1', localOnly: true, runtime: 'typescript' }));
 
+app.get('/api/approvals', (c) => { try { return c.json({ approvals: getApprovals(c.req.query('status') || 'pending') }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not load approvals.' }, 400); } });
+app.post('/api/approvals/:id/reject', (c) => { try { return c.json({ approval: rejectApproval(c.req.param('id')) }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not reject approval.' }, 400); } });
+app.post('/api/approvals/:id/approve', async (c) => { try { return c.json(await approveAndExecute(c.req.param('id'))); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not execute approved tool.' }, 400); } });
 app.get('/api/plugins', (c) => c.json({ plugins: listPlugins() }));
 app.post('/api/plugins/github/connect', async (c) => { try { const plugin = registerGitHubPlugin(); const connected = await connectPlugin(plugin.id); return c.json({ ...connected, message: 'GitHub connected using the existing GitHub CLI login.' }); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'GitHub connection failed.' }, 400); } });
 app.post('/api/plugins/google-drive/connect', async (c) => { try { const body = await c.req.json<{ clientId?: string; clientSecret?: string }>(); const auth = startGoogleDriveOAuth(body.clientId || '', body.clientSecret || ''); return c.json(auth); } catch (error) { return c.json({ error: error instanceof Error ? error.message : 'Could not start Google Drive sign-in.' }, 400); } });

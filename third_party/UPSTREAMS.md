@@ -56,7 +56,7 @@ The source is the protected local installation at `~/Standalone`. The source app
 | Assistant UI | MIT | Advanced chat/tool-call UI | Isolated React 18 source/manifest reference; not wired to the agent runtime |
 | Tremor | Apache-2.0 | Analytics dashboards and charts | Isolated React 18 source/manifest reference; not in the React 19 starter |
 | Plate | MIT for inspected `platejs` package | Rich-text editor | Isolated React 18 source/manifest reference; review individual plugin licenses |
-| Original Manus-compatible tool runtime | Original MycoMind MIT source | Reuse the original registered tools behind an XX1 MCP adapter | 149 tools catalogued; 60 low-risk tools exposed, 30 blocked, 59 withheld until XX1 has an approval queue |
+| Original Manus-compatible tool runtime | Original MycoMind MIT source | Reuse the original registered tools behind an XX1 MCP adapter | 149 tools catalogued; 60 low-risk tools directly available, 59 medium/high-risk tools available through one-time approval, 30 blocked |
 | Original library index | Original MycoMind local metadata | Search original engines and reusable packages | 96-entry snapshot plus named component catalog exposed through MCP |
 
 The generated React starter uses local `file:` dependencies for the two stable MycoMind packages. Component Foundry specialist packages remain isolated until their peer dependencies and runtime wiring are verified. The original tool worker uses a separate XX1 data directory and only the selected project as its workspace; it does not use the original application's databases.

@@ -50,3 +50,14 @@ The 59 withheld tools are not silently allowed just because the original applica
 - XX1 production build passed.
 - The UI package's component interaction tests were not rerun inside XX1 because `@testing-library/react` is not installed in the root workspace. The source package retains its own test suite and Vitest/jsdom configuration.
 - No live Codex task using these new MCP tools has been certified yet. The local MCP servers and tool calls were smoke-tested independently; this is not proof of a complete model-driven agent run.
+
+## One-time tool approval queue
+
+- The original-tools MCP server exposes `mycomind_request_tool_approval` to the agent.
+- The agent must inspect the catalog schema and submit the exact tool name, arguments and plain-language reason.
+- A request is stored in a separate local SQLite approval database and expires after 24 hours.
+- The Approvals page displays the risk level, full arguments and reason before the user can approve or reject.
+- Approval is single-use: pending → approved → executing → executed/failed. Rejected and expired requests cannot execute.
+- The hidden execution tool is not advertised to the agent. Only the local UI's approval action can call it.
+- Blocked tools remain blocked; there is no blanket permission or automatic allowlist.
+- The approval database is shared by the app and MCP subprocesses through `MYCOMIND_APPROVAL_DB`.
