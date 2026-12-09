@@ -17,7 +17,7 @@ export function buildCodexPrompt(prompt: string, pluginIds: string[]): string {
     'For integrations in the selected project, prefer an existing library adapter or provider recipe. Never assume Stripe, Lob, credentials, or any other provider is configured just because the user requests it. Do not ask the user to paste API keys or tokens into chat; identify the required environment-variable names and let the user configure secret values through their trusted local environment. Never write secret values into source files, logs, prompts, or saved recipes.',
     'Do not modify MycoMind itself from inside a selected user project. MycoMind-level MCP server connections are managed from the Plugins page; the existing Add an MCP server flow saves the command, arguments and environment-variable names, and connecting starts that local command. Only connect servers the user has chosen and trusts.',
     `User request: ${prompt}`
-  ].join('\\n\\n');
+  ].join('\n\n');
 }
 
 export async function* runCodexAdapter(
