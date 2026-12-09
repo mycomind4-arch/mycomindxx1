@@ -43,6 +43,6 @@ describe('Codex capability and reuse instructions', () => {
     const prompt = buildCodexPrompt('Add an MCP server to MycoMind.', ['original-tools']);
     expect(prompt).toContain('Do not modify MycoMind itself from inside a selected user project');
     expect(prompt).toContain('Plugins page');
-    expect(prompt).toContain('only connect servers the user has chosen and trusts');
+    expect(prompt).toContain('Only connect servers the user has chosen and trusts');
   });
 });
